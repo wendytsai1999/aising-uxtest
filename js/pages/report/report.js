@@ -298,14 +298,9 @@ async function main() {
     dlBtn.disabled = true;
     dlBtn.innerHTML = '<span class="spinner"></span> 混音中…';
     try {
-      const blob = await getMix(mode);
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `${song.title}_我的歌聲+${mode === 'inst' ? '伴奏' : '原唱人聲'}_Key${keyText(key)}.wav`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      showToast('已開始下載');
+      // 測試版：不真的下載檔案，只顯示已下載
+      await new Promise((r) => setTimeout(r, 800));
+      showToast(`已下載：我的歌聲＋${mode === 'inst' ? '伴奏' : '原唱人聲'}`);
     } catch (err) {
       console.error(err);
       showToast('下載失敗，請重新整理再試一次');

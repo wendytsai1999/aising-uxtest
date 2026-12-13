@@ -1,7 +1,9 @@
 // 作業三 UX 評估：Google 試算表收件箱（第二版）
 // 1. 收資料：測試版網頁的 js/ux-log.js 會把紀錄送到這裡，寫進「原始紀錄」工作表。
 // 2. 整理：在 Apps Script 編輯器選 summarize 按「執行」，會產生五張分析表：
-//    「任務完成」「停留時間」「首頁各步驟」「動線」「功能點擊」。
+//    「任務完成」「停留時間」「首頁各步驟」「動線」「功能點擊」，以及問卷的「問卷分數」（SUS、PU）。
+// 3. 建問卷：第一次使用時選 createForm 按「執行」，會建好 Google 表單，
+//    並把「預先填入」連結寫在試算表的「問卷設定」工作表（貼到 ux-log.js 的 FORM_URL）。
 // 依據：Hilbert & Redmiles (2000) 建議記錄的三類資料（時間、實際與預期的使用順序、功能使用次數）。
 
 // 收紀錄的試算表（網址 /d/ 後面那串）
@@ -14,8 +16,8 @@ var HEAD = ['收到時間', '受試者', '測試編號', '序號', '發生時間
 var TASKS = ['T1', 'T2', 'T3', 'T4'];
 var TASK_NAME = {
   T1: '找出倒帶適合的唱法',
-  T2: '照建議唱並拿到評分',
-  T3: '只重練最差的一句',
+  T2: '伴奏、Key −1、從副歌唱並拿到評分',
+  T3: '下載伴奏版',
   T4: '看愛如潮水有沒有進步'
 };
 
@@ -54,7 +56,9 @@ var FEATURES = [
   ['report', '*', 'href:practice.html', '報告：再唱一次／去練唱'],
   ['report', '*', 'play:me', '報告：播我的歌聲'],
   ['report', '*', 'play:orig', '報告：播原唱'],
-  ['report', '*', 'dl:*', '報告：下載'],
+  ['report', '*', 'dl-btn', '報告：打開下載選單'],
+  ['report', '*', 'dl:original', '報告：下載 我的歌聲＋原唱人聲'],
+  ['report', '*', 'dl:inst', '報告：下載 我的歌聲＋伴奏'],
   ['records', '*', 'act:check', '紀錄：勾選'],
   ['records', '*', 'act:view', '紀錄：查看'],
   ['records', '*', 'act:del', '紀錄：刪除'],
@@ -140,6 +144,10 @@ function feature_(e) {
   return -1;
 }
 
+// 〈倒帶〉副歌的句子編號（data/rewind.json 的 lines，從 0 起算）
+var CHORUS = [[14, 21], [36, 43], [44, 51]];
+function isChorus_(n) { return CHORUS.some(function (r) { return n >= r[0] && n <= r[1]; }); }
+
 // 系統判定：任務期間有沒有做到該做的事
 function reached_(task, evs) {
   function clicked(page, target, section) {
@@ -148,15 +156,16 @@ function reached_(task, evs) {
     });
   }
   if (task === 'T1') return clicked('home', 'act:start', 'step-range') && clicked('home', 'save-btn');
-  if (task === 'T2') return evs.some(function (e) { return e.type === 'page_enter' && e.page === 'report'; });
-  if (task === 'T3') {
-    var jumped = false;
+  if (task === 'T2') {
+    // 進到報告頁時，這次練唱是〈倒帶〉、伴奏、Key −1，而且第一句有唱的是副歌
     return evs.some(function (e) {
-      if (e.type !== 'click' || e.page !== 'practice') return false;
-      if (e.target === 'lyric' || e.target === 'progress') jumped = true;
-      return jumped && e.target === 'rec-btn';
+      if (e.type !== 'page_enter' || e.page !== 'report') return false;
+      var m = /first=(\d+)/.exec(e.label);
+      return e.label.indexOf('song=rewind') >= 0 && e.label.indexOf('key=-1') >= 0 &&
+        e.label.indexOf('mode=inst') >= 0 && !!m && isChorus_(Number(m[1]));
     });
   }
+  if (task === 'T3') return clicked('report', 'dl:inst');
   if (task === 'T4') return clicked('records', 'track-btn');
   return false;
 }
@@ -265,4 +274,107 @@ function summarize() {
     t4.push(['', o.e.page, o.e.target, Object.keys(o.who).length, o.n, o.e.label, o.e.section]);
   });
   write_('功能點擊', t4);
+
+  scoreSurvey_();
+}
+
+// ---------- 問卷（Google 表單） ----------
+// 題目文字和設計文件一致：SUS 依 Brooke (1996)，第 8 題依 Lewis (2018) 用「笨拙」；PU 依 Davis (1989) 改寫。
+var FORM_PID = '受試者編號（自動帶入，不用改）';
+var FORM_PAGE = '剛才做任務時，你停留最久的頁面（自動帶入，不用改）';
+var SUS_ITEMS = [
+  '我想我會願意經常使用 A-ISING。',
+  '我覺得 A-ISING 不必要地複雜。',
+  '我覺得 A-ISING 很容易使用。',
+  '我想我需要有懂技術的人協助，才能使用 A-ISING。',
+  '我覺得 A-ISING 的各項功能整合得很好。',
+  '我覺得 A-ISING 有太多不一致的地方。',
+  '我想大部分的人都能很快學會使用 A-ISING。',
+  '我覺得 A-ISING 用起來很笨拙。',
+  '我對使用 A-ISING 很有信心。',
+  '我需要先學很多東西，才能開始使用 A-ISING。'
+];
+var PU_ITEMS = [
+  '使用 A-ISING 會讓我更快找到自己唱不準的地方。',
+  '使用 A-ISING 會提升我的練唱成效。',
+  '使用 A-ISING 會讓我的練唱時間更有效率。',
+  '使用 A-ISING 會讓我唱得更準。',
+  '使用 A-ISING 會讓練唱這件事變得比較容易。',
+  '整體來說，我覺得 A-ISING 對練唱會有幫助。'
+];
+var OPEN_ITEMS = [
+  '在上面這一頁停留的時候，你在看什麼、想什麼？',
+  '整個流程中，哪一步讓你最不確定下一步要做什麼？',
+  '如果你真的要練唱，哪個功能你會用、哪個不會用？為什麼？'
+];
+
+function createForm() {
+  var form = FormApp.create('A-ISING 使用後問卷');
+  form.setDescription('謝謝你完成剛才的任務！這份問卷約 5 分鐘，答案沒有對錯，請依照剛才使用的感覺作答。');
+  try { form.setRequireLogin(false); } catch (e) { /* 個人帳號沒有這個設定 */ }
+  form.setCollectEmail(false);
+
+  var pidItem = form.addTextItem().setTitle(FORM_PID).setRequired(true);
+
+  form.addPageBreakItem().setTitle('基本資料');
+  form.addMultipleChoiceItem().setTitle('性別').setChoiceValues(['女', '男', '其他', '不想回答']).setRequired(true);
+  form.addTextItem().setTitle('年齡').setRequired(true);
+  form.addMultipleChoiceItem().setTitle('平常唱歌的頻率')
+    .setChoiceValues(['幾乎不唱', '偶爾（例如去 KTV）', '常常唱', '有上過歌唱課']).setRequired(true);
+  form.addMultipleChoiceItem().setTitle('有沒有用過練唱 App 或網站？').setChoiceValues(['有', '沒有']).setRequired(true);
+
+  form.addPageBreakItem().setTitle('第一部分：使用感受（共 10 題）')
+    .setHelpText('請依照你同意的程度作答：1 非常不同意，5 非常同意。');
+  SUS_ITEMS.forEach(function (t) {
+    form.addScaleItem().setTitle(t).setBounds(1, 5).setLabels('非常不同意', '非常同意').setRequired(true);
+  });
+
+  form.addPageBreakItem().setTitle('第二部分：對練唱的幫助（共 6 題）')
+    .setHelpText('想像你真的用 A-ISING 練唱，請依照你同意的程度作答：1 非常不同意，7 非常同意。');
+  PU_ITEMS.forEach(function (t) {
+    form.addScaleItem().setTitle(t).setBounds(1, 7).setLabels('非常不同意', '非常同意').setRequired(true);
+  });
+
+  form.addPageBreakItem().setTitle('第三部分：簡單聊聊（共 3 題）').setHelpText('寫一兩句就好。');
+  var pageItem = form.addTextItem().setTitle(FORM_PAGE);
+  OPEN_ITEMS.forEach(function (t) { form.addParagraphTextItem().setTitle(t).setRequired(true); });
+
+  form.setDestination(FormApp.DestinationType.SPREADSHEET, SS_ID);
+
+  // 預先填入連結：{pid}、{page} 由 ux-log.js 換成實際的值
+  var url = form.createResponse()
+    .withItemResponse(pidItem.createResponse('PIDXX'))
+    .withItemResponse(pageItem.createResponse('PAGEXX'))
+    .toPrefilledUrl().replace('PIDXX', '{pid}').replace('PAGEXX', '{page}');
+
+  var sh = sheet_('問卷設定');
+  sh.clear();
+  sh.getRange(1, 1, 4, 2).setValues([
+    ['表單編輯網址', form.getEditUrl()],
+    ['受試者填寫網址', form.getPublishedUrl()],
+    ['預先填入連結（貼到 ux-log.js 的 FORM_URL）', url],
+    ['表單 ID', form.getId()]
+  ]);
+  Logger.log(url);
+}
+
+// 問卷分數：每位受試者的 SUS（0–100）和 PU（1–7 平均），接在 summarize 後面跑
+function scoreSurvey_() {
+  var ss = ss_();
+  var sh = ss.getSheets().filter(function (s) { return s.getFormUrl && s.getFormUrl(); })[0];
+  if (!sh || sh.getLastRow() < 2) return;
+  var data = sh.getDataRange().getValues(), head = data[0];
+  function col(t) { return head.indexOf(t); }
+  var out = [['受試者', '停最久的頁面', 'SUS（0–100）', 'PU 平均（1–7）']];
+  data.slice(1).forEach(function (r) {
+    var sus = 0, ok = true;
+    SUS_ITEMS.forEach(function (t, i) {
+      var v = Number(r[col(t)]);
+      if (!v) ok = false;
+      sus += i % 2 === 0 ? v - 1 : 5 - v;   // 奇數題（第 1、3…題）分數 − 1，偶數題 5 − 分數
+    });
+    var pu = PU_ITEMS.reduce(function (a, t) { return a + Number(r[col(t)] || 0); }, 0) / PU_ITEMS.length;
+    out.push([r[col(FORM_PID)], r[col(FORM_PAGE)], ok ? sus * 2.5 : '', Math.round(pu * 100) / 100]);
+  });
+  write_('問卷分數', out);
 }

@@ -9,14 +9,15 @@
 
   // ★ 部署 Google Apps Script 後，把網址貼在這裡
   var ENDPOINT = 'https://script.google.com/macros/s/AKfycbwq59Uk3bW0R1u7TKDUNHHm54mHs3ts8i7kIv-UEz0Up6YjkKZx0yG-lH0YzpRbRRMU/exec';
-  // ★ 全部任務做完後要受試者去填的問卷網址（Google 表單）；空白就只顯示「請回到問卷」
+  // ★ 全部任務做完後要受試者去填的問卷網址（Google 表單的「預先填入」連結）
+  //   {pid} 會換成受試者編號，{page} 會換成他做任務時停最久的頁面；空白就只顯示「請回到問卷」
   var FORM_URL = '';
 
   // 任務文字（給目標，不給步驟）
   var TASKS = [
     '你想練〈倒帶〉，但不確定自己唱不唱得上去。請讓網站告訴你，這首歌該怎麼唱才適合你。',
-    '用網站建議的方式唱〈倒帶〉，然後拿到 AI 的評分。',
-    '找出你這次唱得最不好的一句，只重練那一句，不要從頭唱。',
+    '用伴奏、Key 比原調低一個，從副歌開始唱〈倒帶〉，唱完拿到 AI 的評分。',
+    '把這次唱的歌存到電腦，要伴奏版，不要有原唱。',
     '你之前唱過兩次〈愛如潮水〉，想知道自己有沒有進步。'
   ];
 
@@ -24,17 +25,20 @@
   var SID_KEY = 'aising.ux.sid';
   var TASK_KEY = 'aising.ux.task';       // 目前第幾題：-1＝還沒開始，0..3，4＝全部做完
   var BACKUP_KEY = 'aising.ux.backup';
+  var DWELL_KEY = 'aising.ux.dwell';     // 做任務期間，每頁畫面看得到的累計毫秒（給問卷第 1 題用）
+  var PAGE_NAME = { index: '登入頁', home: '首頁', practice: '練唱頁', report: '報告頁', records: '紀錄頁' };
 
   var params = new URLSearchParams(location.search);
   var pidParam = params.get('pid');
   try {
     if (pidParam === 'end') {
-      localStorage.removeItem(PID_KEY); localStorage.removeItem(TASK_KEY); sessionStorage.removeItem(SID_KEY);
+      localStorage.removeItem(PID_KEY); localStorage.removeItem(TASK_KEY); localStorage.removeItem(DWELL_KEY); sessionStorage.removeItem(SID_KEY);
       return;
     }
     if (pidParam && pidParam !== localStorage.getItem(PID_KEY)) {
       localStorage.setItem(PID_KEY, pidParam);
       localStorage.setItem(TASK_KEY, '-1'); // 新的受試者：任務從頭開始
+      localStorage.removeItem(DWELL_KEY);
     }
   } catch (e) { /* 私密模式等情況 */ }
   var pid = null;
@@ -117,7 +121,40 @@
   // 進入頁面（順便記是不是按了重新整理）
   var navType = '';
   try { var nav = performance.getEntriesByType('navigation')[0]; navType = nav ? nav.type : ''; } catch (e) { /* 略過 */ }
-  log('page_enter', { label: document.title, target: document.referrer ? document.referrer.split('?')[0].split('/').pop() : '', nav: navType });
+  // 報告頁多記這次練唱的歌、Key、伴唱、從第幾句開始唱（第 2 題的系統判定要用）
+  var enterLabel = document.title;
+  if (page === 'report') {
+    try {
+      var take = (JSON.parse(sessionStorage.getItem('aising.demo.v1') || '{}') || {}).take;
+      if (take) {
+        var lines = Object.keys(take.sung || {}).map(Number).filter(function (n) { return !isNaN(n); });
+        enterLabel += ' song=' + take.song + ' key=' + take.key + ' mode=' + take.mode +
+          ' first=' + (lines.length ? Math.min.apply(null, lines) : '');
+      }
+    } catch (e) { /* 略過 */ }
+  }
+  log('page_enter', { label: enterLabel, target: document.referrer ? document.referrer.split('?')[0].split('/').pop() : '', nav: navType });
+
+  // 停留時間累計（只算做任務期間），做完四題時找出停最久的頁面
+  var dwellAdded = 0;
+  function addDwell() {
+    var t = getTask();
+    if (t < 0 || t >= TASKS.length) return;
+    var now = visibleNow(), add = now - dwellAdded;
+    dwellAdded = now;
+    if (add <= 0) return;
+    try {
+      var d = JSON.parse(localStorage.getItem(DWELL_KEY) || '{}');
+      d[page] = (d[page] || 0) + add;
+      localStorage.setItem(DWELL_KEY, JSON.stringify(d));
+    } catch (e) { /* 略過 */ }
+  }
+  function longestPage() {
+    var d = {}, best = '', max = -1;
+    try { d = JSON.parse(localStorage.getItem(DWELL_KEY) || '{}'); } catch (e) { /* 略過 */ }
+    for (var k in d) if (k !== 'index' && d[k] > max) { max = d[k]; best = k; }
+    return PAGE_NAME[best] || best;
+  }
 
   // 點擊：用 capture 階段，按鈕自己的程式擋掉事件也記得到
   document.addEventListener('click', function (e) {
@@ -147,6 +184,7 @@
   window.addEventListener('pagehide', function () {
     if (left) return;
     left = true;
+    addDwell();
     log('page_leave', { dur: Date.now() - enterAt, vis: visibleNow() });
     flush(true);
   });
@@ -195,8 +233,9 @@
         '<button class="uxbar__btn" data-ux="skip">做不到，跳過</button>';
     } else {
       head = '任務全部完成';
-      text = FORM_URL ? '謝謝你！請按下面的按鈕去填問卷。' : '謝謝你！請回到問卷繼續填寫。';
-      btns = FORM_URL ? '<a class="uxbar__btn uxbar__btn--main" data-ux="form" href="' + esc(FORM_URL) + '" target="_blank" rel="noopener">去填問卷</a>' : '';
+      text = FORM_URL ? '謝謝你！最後請按右邊的按鈕填問卷（約 5 分鐘）。' : '謝謝你！請回到問卷繼續填寫。';
+      var formUrl = FORM_URL.replace('{pid}', encodeURIComponent(pid)).replace('{page}', encodeURIComponent(longestPage()));
+      btns = FORM_URL ? '<a class="uxbar__btn uxbar__btn--main" data-ux="form" href="' + esc(formUrl) + '" target="_blank" rel="noopener">去填問卷</a>' : '';
     }
     bar.innerHTML = '<span class="uxbar__no">' + esc(head) + '</span>' +
       '<p class="uxbar__text">' + esc(text) + '</p><div class="uxbar__btns">' + btns + '</div>';
@@ -212,6 +251,7 @@
       setTask(0);
       log('task_start', { target: 'T1' });
     } else if (act === 'done' || act === 'skip') {
+      if (n + 1 >= TASKS.length) addDwell(); // 最後一題：把目前這頁的時間也算進去
       log(act === 'done' ? 'task_done' : 'task_skip', { target: 'T' + (n + 1) });
       setTask(n + 1);
       if (n + 1 < TASKS.length) log('task_start', { target: 'T' + (n + 2) });

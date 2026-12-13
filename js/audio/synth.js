@@ -9,7 +9,8 @@ function audio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
-    master.gain.value = 0.8;
+    master.gain.value = 0;   // 測試版：首頁測音域、聽音跟唱不出聲（避免嚇到受試者），畫面照常跑
+
     master.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') ctx.resume();
