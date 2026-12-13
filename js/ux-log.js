@@ -8,7 +8,7 @@
   'use strict';
 
   // ★ 部署 Google Apps Script 後，把網址貼在這裡
-  var ENDPOINT = '';
+  var ENDPOINT = 'https://script.google.com/macros/s/AKfycbwq59Uk3bW0R1u7TKDUNHHm54mHs3ts8i7kIv-UEz0Up6YjkKZx0yG-lH0YzpRbRRMU/exec';
   // ★ 全部任務做完後要受試者去填的問卷網址（Google 表單）；空白就只顯示「請回到問卷」
   var FORM_URL = '';
 
