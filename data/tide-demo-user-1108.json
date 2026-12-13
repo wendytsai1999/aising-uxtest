@@ -1,0 +1,69 @@
+{
+  "note": "較早那次（11/08）的假歌聲，給紀錄頁和追蹤報告用。唱法說明同 tide-demo-user.json。breath＝句尾沒氣（後半句聲音越來越小、音往下沉、有氣音）。unstable 的 shake＝每個字裡面聲音發抖的幅度。",
+  "profiles": {
+    "good": {
+      "offset": 0
+    },
+    "flat": {
+      "offset": -1.4
+    },
+    "sharp": {
+      "offset": 1.3
+    },
+    "unstable": {
+      "swing": 1.3,
+      "shake": 0.6
+    },
+    "droop": {
+      "tailDrop": -2.5
+    },
+    "breath": {
+      "breath": 0.5
+    },
+    "rush": {
+      "early": 0.4
+    },
+    "drag": {
+      "early": -0.4
+    },
+    "unclear": {}
+  },
+  "lines": [
+    "flat",
+    "breath",
+    "good",
+    "droop",
+    "droop",
+    "good",
+    "rush",
+    "rush",
+    "good",
+    "sharp",
+    "flat",
+    "unstable",
+    "good",
+    "droop",
+    "drag",
+    "good",
+    "flat",
+    "good",
+    "good",
+    "droop",
+    "good",
+    "good",
+    "unclear",
+    "breath",
+    "good",
+    "flat",
+    "good",
+    "good",
+    "rush",
+    "good",
+    "good",
+    "droop",
+    "good",
+    "sharp",
+    "good",
+    "good"
+  ]
+}

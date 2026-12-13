@@ -1,0 +1,69 @@
+{
+  "note": "假的使用者歌聲：每句一種唱法（profile）。good＝唱得很好、flat＝平均偏低、sharp＝平均偏高、unstable＝高低不穩、droop＝尾音下滑、rush＝節奏搶拍、drag＝節奏拖拍、unclear＝有聲音但聽不清楚（不評分）、breath＝句尾沒氣（後半句聲音越來越小、音往下沉、有氣音）。unstable 的 shake＝每個字裡面聲音發抖的幅度。改這裡就能換報告內容。",
+  "profiles": {
+    "good": {
+      "offset": 0
+    },
+    "flat": {
+      "offset": -1.4
+    },
+    "sharp": {
+      "offset": 1.3
+    },
+    "unstable": {
+      "swing": 1.3,
+      "shake": 0.6
+    },
+    "droop": {
+      "tailDrop": -2.5
+    },
+    "breath": {
+      "breath": 0.5
+    },
+    "rush": {
+      "early": 0.4
+    },
+    "drag": {
+      "early": -0.4
+    },
+    "unclear": {}
+  },
+  "lines": [
+    "good",
+    "breath",
+    "good",
+    "good",
+    "droop",
+    "good",
+    "rush",
+    "good",
+    "good",
+    "sharp",
+    "good",
+    "unstable",
+    "good",
+    "good",
+    "drag",
+    "good",
+    "flat",
+    "good",
+    "good",
+    "droop",
+    "good",
+    "good",
+    "unclear",
+    "breath",
+    "good",
+    "flat",
+    "good",
+    "good",
+    "rush",
+    "good",
+    "good",
+    "droop",
+    "good",
+    "sharp",
+    "good",
+    "good"
+  ]
+}
