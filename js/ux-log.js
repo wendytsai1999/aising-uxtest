@@ -11,7 +11,7 @@
   var ENDPOINT = 'https://script.google.com/macros/s/AKfycbwq59Uk3bW0R1u7TKDUNHHm54mHs3ts8i7kIv-UEz0Up6YjkKZx0yG-lH0YzpRbRRMU/exec';
   // ★ 全部任務做完後要受試者去填的問卷網址（Google 表單的「預先填入」連結）
   //   {pid} 會換成受試者編號，{page} 會換成他做任務時停最久的頁面；空白就只顯示「請回到問卷」
-  var FORM_URL = '';
+  var FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdXn1fHklVd2qBqAknToALQThTKSZiIUQ30xeTeZ-cs3ysndA/viewform?usp=pp_url&entry.619108452={pid}&entry.818475673={page}';
 
   // 任務文字（給目標，不給步驟）
   var TASKS = [

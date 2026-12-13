@@ -359,22 +359,35 @@ function createForm() {
 }
 
 // 問卷分數：每位受試者的 SUS（0–100）和 PU（1–7 平均），接在 summarize 後面跑
+// 照表單上「1–5 分」和「1–7 分」題目的順序找欄位，所以在表單上改題目文字也算得出來；
+// 只要不調整 SUS、PU 題目的先後順序就好。
 function scoreSurvey_() {
   var ss = ss_();
   var sh = ss.getSheets().filter(function (s) { return s.getFormUrl && s.getFormUrl(); })[0];
   if (!sh || sh.getLastRow() < 2) return;
+  var form = FormApp.openByUrl(sh.getFormUrl());
+  var sus = [], pu = [], pidT = '', pageT = '';
+  form.getItems().forEach(function (it) {
+    if (it.getType() === FormApp.ItemType.SCALE) {
+      var up = it.asScaleItem().getUpperBound();
+      if (up === 5) sus.push(it.getTitle());
+      if (up === 7) pu.push(it.getTitle());
+    }
+    if (it.getTitle().indexOf('受試者編號') >= 0) pidT = it.getTitle();
+    if (it.getTitle().indexOf('停留最久') >= 0) pageT = it.getTitle();
+  });
   var data = sh.getDataRange().getValues(), head = data[0];
   function col(t) { return head.indexOf(t); }
   var out = [['受試者', '停最久的頁面', 'SUS（0–100）', 'PU 平均（1–7）']];
   data.slice(1).forEach(function (r) {
-    var sus = 0, ok = true;
-    SUS_ITEMS.forEach(function (t, i) {
+    var s = 0, ok = sus.length === 10;
+    sus.forEach(function (t, i) {
       var v = Number(r[col(t)]);
       if (!v) ok = false;
-      sus += i % 2 === 0 ? v - 1 : 5 - v;   // 奇數題（第 1、3…題）分數 − 1，偶數題 5 − 分數
+      s += i % 2 === 0 ? v - 1 : 5 - v;   // 奇數題（第 1、3…題）分數 − 1，偶數題 5 − 分數
     });
-    var pu = PU_ITEMS.reduce(function (a, t) { return a + Number(r[col(t)] || 0); }, 0) / PU_ITEMS.length;
-    out.push([r[col(FORM_PID)], r[col(FORM_PAGE)], ok ? sus * 2.5 : '', Math.round(pu * 100) / 100]);
+    var p = pu.length ? pu.reduce(function (a, t) { return a + Number(r[col(t)] || 0); }, 0) / pu.length : '';
+    out.push([r[col(pidT)], r[col(pageT)], ok ? s * 2.5 : '', p === '' ? '' : Math.round(p * 100) / 100]);
   });
   write_('問卷分數', out);
 }
