@@ -4,6 +4,10 @@
 //    「任務完成」「停留時間」「首頁各步驟」「動線」「功能點擊」。
 // 依據：Hilbert & Redmiles (2000) 建議記錄的三類資料（時間、實際與預期的使用順序、功能使用次數）。
 
+// 收紀錄的試算表（網址 /d/ 後面那串）
+var SS_ID = '120H7mCns8pnvLlLyghKsNKfbCVE007KH9uyRuDuUca8';
+function ss_() { return SpreadsheetApp.openById(SS_ID); }
+
 var RAW = '原始紀錄';
 var HEAD = ['收到時間', '受試者', '測試編號', '序號', '發生時間', '頁面', '事件', '目標', '文字', '區塊', '停留毫秒', '可見毫秒', '任務', '導覽類型'];
 
@@ -79,7 +83,7 @@ function doGet() {
 }
 
 function sheet_(name, head) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
   if (head && sh.getLastRow() === 0) sh.appendRow(head);
   return sh;
@@ -105,7 +109,7 @@ function rawEvents_() {
 }
 
 function write_(name, rows) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = ss_();
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
   sh.clear();
   var w = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
