@@ -24,7 +24,7 @@ var TASK_NAME = {
 var FEATURES = [
   ['index', '*', 'google-btn', '登入：以 Google 帳號登入'],
   ['index', '*', 'act:pick', '登入：選帳號'],
-  ['home', 'dialog', 'act:primary', '首頁：歡迎彈窗 我知道了'],
+  ['home', 'dialog', 'act:primary', '首頁：彈窗主要按鈕（歡迎／耳麥提醒）'],
   ['home', 'tour', '*', '首頁：導覽（下一步／Skip）'],
   ['home', 'mic', '*', '首頁：麥克風權限'],
   ['home', 'step-range', 'act:start', '首頁 01 測音域：開始／重新'],
@@ -49,6 +49,9 @@ var FEATURES = [
   ['practice', '*', 'show-pitch', '練唱：音高線開關'],
   ['practice', '*', 'volume', '練唱：音量'],
   ['practice', '*', 'analyze-btn', '練唱：AI 分析'],
+  ['practice', 'dialog', 'act:primary', '練唱：沒分析就離開 → 放棄'],
+  ['practice', 'dialog', 'act:secondary', '練唱：沒分析就離開 → 取消'],
+  ['report', '*', 'href:practice.html', '報告：再唱一次／去練唱'],
   ['report', '*', 'play:me', '報告：播我的歌聲'],
   ['report', '*', 'play:orig', '報告：播原唱'],
   ['report', '*', 'dl:*', '報告：下載'],
@@ -94,8 +97,11 @@ function rawEvents_() {
   if (sh.getLastRow() < 2) return [];
   var seen = {};
   return sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues().map(function (r) {
+    var page = String(r[5]), target = String(r[7]), section = String(r[9]);
+    // 選歌的建議清單浮在卡片外面，點擊算在 03 選歌
+    if (page === 'home' && target.indexOf('song:') === 0 && !section) section = 'step-song';
     return { pid: String(r[1]), sid: String(r[2]), seq: Number(r[3]), t: String(r[4]), ms: Date.parse(r[4]) || 0,
-      page: String(r[5]), type: String(r[6]), target: String(r[7]), label: String(r[8]), section: String(r[9]),
+      page: page, type: String(r[6]), target: target, label: String(r[8]), section: section,
       dur: Number(r[10]) || 0, vis: Number(r[11]) || 0, task: String(r[12] || ''), nav: String(r[13] || '') };
   }).filter(function (e) {
     // 同一筆可能因為重送而重複，用 測試編號＋序號＋發生時間 去重
