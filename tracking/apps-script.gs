@@ -280,6 +280,7 @@ function summarize() {
 
 // ---------- 問卷（Google 表單） ----------
 // 題目文字和設計文件一致：SUS 依 Brooke (1996)，第 8 題依 Lewis (2018) 用「笨拙」；PU 依 Davis (1989) 改寫。
+var FORM_DESC = '謝謝你完成剛才的任務！這份問卷約 5 分鐘，答案沒有對錯，請依照剛才使用的感覺作答。\n填寫時請不要關掉這個分頁，關掉的話已填的答案可能會不見。';
 var FORM_PID = '受試者編號（自動帶入，不用改）';
 var FORM_PAGE = '剛才做任務時，你停留最久的頁面（自動帶入，不用改）';
 var SUS_ITEMS = [
@@ -310,11 +311,11 @@ var OPEN_ITEMS = [
 
 function createForm() {
   var form = FormApp.create('A-ISING 使用後問卷');
-  form.setDescription('謝謝你完成剛才的任務！這份問卷約 5 分鐘，答案沒有對錯，請依照剛才使用的感覺作答。');
+  form.setDescription(FORM_DESC);
   try { form.setRequireLogin(false); } catch (e) { /* 個人帳號沒有這個設定 */ }
   form.setCollectEmail(false);
 
-  var pidItem = form.addTextItem().setTitle(FORM_PID).setRequired(true);
+  var pidItem = form.addTextItem().setTitle(FORM_PID);
 
   form.addPageBreakItem().setTitle('基本資料');
   form.addMultipleChoiceItem().setTitle('性別').setChoiceValues(['女', '男', '其他', '不想回答']).setRequired(true);
@@ -390,4 +391,15 @@ function scoreSurvey_() {
     out.push([r[col(pidT)], r[col(pageT)], ok ? s * 2.5 : '', p === '' ? '' : Math.round(p * 100) / 100]);
   });
   write_('問卷分數', out);
+}
+
+// 已經建好的表單：重新套用說明文字，並讓自動帶入的兩格不必填（改了 FORM_DESC 後可再執行一次）
+function applyFormSettings() {
+  var id = sheet_('問卷設定').getRange(4, 2).getValue();
+  var form = FormApp.openById(id);
+  form.setDescription(FORM_DESC);
+  form.getItems(FormApp.ItemType.TEXT).forEach(function (it) {
+    var t = it.getTitle();
+    if (t === FORM_PID || t === FORM_PAGE) it.asTextItem().setRequired(false);
+  });
 }
