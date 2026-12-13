@@ -10,10 +10,8 @@ import { openDialog } from '../../components/dialog.js';
 import { showToast } from '../../components/toast.js';
 import { alertHTML } from '../../components/alert.js';
 import { playAnalyzing, failedHTML } from '../../components/analyzing.js';
-import { initDemoPanel } from '../../components/demo-panel.js';
 import { currentRecords, deleteRecord, loadRecordFile, statsOf, hasReport } from '../../records/records.js';
 import { buildTracking, trackingHTML } from './tracking.js';
-import { buildScenarios } from './scenarios.js';
 import { TOUR_BUTTON, bindTourButton } from '../../components/tour.js';
 
 // 「使用導覽」（按了才開始，不自動播放）
@@ -217,7 +215,7 @@ async function main() {
       removeRecord(oldest);
     }
   }
-  if (!DEMO) initDemoPanel({ groups: buildScenarios() });
+  // 測試版：不放「展示情境」面板
 }
 
 function realVoice(saved) {

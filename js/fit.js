@@ -5,11 +5,13 @@
   function fit() {
     var w = document.documentElement.clientWidth || window.innerWidth;
     var h = window.innerHeight;
-    var z = Math.min(1, w / DESIGN_W, h / DESIGN_H);
     var root = document.documentElement;
+    // 測試版：上方有任務列時，把它的高度算進設計高度，內容可用的高度扣掉它
+    var BAR = root.classList.contains('has-uxbar') ? 64 : 0;
+    var z = Math.min(1, w / DESIGN_W, h / (DESIGN_H + BAR));
     root.style.zoom = z < 0.999 ? String(z) : '';
     // 縮小後 100vh 也會跟著變矮，所以另外給一個「整個視窗高」給 CSS 用（var(--full-h)）
-    root.style.setProperty('--full-h', (z < 0.999 ? h / z : h) + 'px');
+    root.style.setProperty('--full-h', ((z < 0.999 ? h / z : h) - BAR) + 'px');
   }
   fit();
   window.addEventListener('resize', fit);

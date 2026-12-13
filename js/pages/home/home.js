@@ -6,12 +6,10 @@ import { renderNav } from '../../components/nav.js';
 import { openDialog } from '../../components/dialog.js';
 import { showToast } from '../../components/toast.js';
 import { askMic } from '../../components/mic-prompt.js';
-import { initDemoPanel } from '../../components/demo-panel.js';
 import { RangeStep } from './range-step.js';
 import { PitchStep } from './pitch-step.js';
 import { SongStep } from './song-step.js';
 import { reportHTML, playAnalyzing } from './report.js';
-import { buildScenarios } from './scenarios.js';
 import { startTour } from '../../components/tour.js';
 
 // 使用導覽的步驟（第一步沒有 target＝畫面中間的歡迎卡）
@@ -133,10 +131,7 @@ async function main() {
   refresh();
   showReport();
 
-  // 展示情境面板
-  initDemoPanel({
-    groups: buildScenarios({ songs, demo })
-  });
+  // 測試版：不放「展示情境」面板
 
   // 標題右邊「使用導覽」：隨時可以再看一次
   document.getElementById('tour-btn').addEventListener('click', () => startTour(TOUR));

@@ -6,11 +6,9 @@ import { renderNav } from '../../components/nav.js';
 import { openDialog } from '../../components/dialog.js';
 import { showToast } from '../../components/toast.js';
 import { askMic } from '../../components/mic-prompt.js';
-import { initDemoPanel } from '../../components/demo-panel.js';
 import { loadSong, loadSinger, audioUrl, flatChars, PLAYABLE } from '../../practice/song.js';
 import { SUNG_MIN } from '../../practice/fake-user.js';
 import { Lyrics } from './lyrics.js';
-import { buildScenarios } from './scenarios.js';
 import { bindTourButton } from '../../components/tour.js';
 import { voiceUrl } from '../../audio/sing.js';
 
@@ -434,7 +432,7 @@ async function main() {
   });
 
   loadAudio(0);
-  if (!NO_SONG) initDemoPanel({ groups: buildScenarios({ song, singer }) });
+  // 測試版：不放「展示情境」面板
   requestAnimationFrame(loop);
 }
 
