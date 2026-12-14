@@ -37,10 +37,10 @@ function col_(name) { return HEAD.indexOf(name); }
 
 var TASKS = ['T1', 'T2', 'T3', 'T4'];
 var TASK_NAME = {
-  T1: '找出〈倒帶〉適合自己的唱法（測音域、選歌、儲存）',
+  T1: '找出〈倒帶〉適合自己的唱法（測音域、選歌、AI 分析）',
   T2: '伴奏、Key −1、跳過前奏唱〈倒帶〉並拿到評分',
   T3: '下載伴奏版（不要原唱）',
-  T4: '比較兩次〈愛如潮水〉有沒有進步'
+  T4: '一起分析兩次〈愛如潮水〉的紀錄，看有沒有進步'
 };
 
 // ---------- 代號 → 中文 ----------
@@ -57,7 +57,7 @@ var SECTION_ZH = {
 };
 var NAV_ZH = { navigate: '點連結或按鈕', reload: '重新整理', back_forward: '上一頁或下一頁', prerender: '預先載入' };
 var SONG_ZH = { rewind: '倒帶', tide: '愛如潮水' };
-var TRIGGER_ZH = { save: '首頁儲存', analyze: 'AI 分析', download: '下載', track: '綜合分析' };
+var TRIGGER_ZH = { save: '首頁 AI 分析', analyze: 'AI 分析', download: '下載', track: '綜合分析' };
 
 // 功能清單：網站上每一個能點的東西。[頁面, 區塊, 按鈕代號, 中文名稱]
 // 「*」表示不限；代號結尾是 * 表示開頭一樣就算（例如 song:* 代表任何一首歌）。
@@ -87,7 +87,7 @@ var FEATURES = [
   ['home', 'step-pitch', 'act:close-alert', '聽音跟唱：關掉提醒（用這次結果）'],
   ['home', '*', 'song-input', '選歌：輸入框'],
   ['home', '*', 'song:*', '選歌：選一首歌'],
-  ['home', '*', 'save-btn', '首頁：儲存'],
+  ['home', '*', 'save-btn', '首頁：AI 分析'],
   ['home', '*', 'skip-btn', '首頁：直接練唱'],
   ['home', '*', 'act:go-practice', '首頁報告：唱歌去'],
   // 練唱頁
@@ -162,10 +162,10 @@ function settingsZh_(label) {
   return parts.join('、') + '（' + label + '）';
 }
 function savedZh_(label) {
-  if (label === 'saved=none') return '還沒儲存（saved=none）';
+  if (label === 'saved=none') return '首頁還沒按過 AI 分析（saved=none）';
   var m = /range=(\d) pitch=(\d) song=(\S*)/.exec(label);
   if (!m) return label;
-  return '已儲存：' + (m[1] === '1' ? '有' : '沒有') + '測音域、' + (m[2] === '1' ? '有' : '沒有') + '聽音跟唱、' +
+  return '首頁 AI 分析過：' + (m[1] === '1' ? '有' : '沒有') + '測音域、' + (m[2] === '1' ? '有' : '沒有') + '聽音跟唱、' +
     (m[3] ? '選了〈' + (SONG_ZH[m[3]] || m[3]) + '〉' : '沒選歌') + '（' + label + '）';
 }
 function tourZh_(label) {
@@ -374,7 +374,7 @@ function seenNote_(totalMs, parts) {
 // ---------- 系統判定：換題的那一筆（換題 task_next）有沒有做對 ----------
 // 每一題的要求（寫在註解和「各題統計」裡）
 var TASK_RULE = {
-  T1: '儲存時有測音域，歌是〈倒帶〉',
+  T1: '首頁按 AI 分析時有測音域，歌是〈倒帶〉',
   T2: '〈倒帶〉、伴奏、Key −1、跳過前奏（有開「跳過前奏」或有拖進度條）',
   T3: '下載「我的歌聲＋伴奏」',
   T4: '勾選的紀錄剛好兩筆，兩筆都是〈愛如潮水〉'

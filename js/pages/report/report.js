@@ -111,6 +111,7 @@ async function main() {
           <button role="menuitem" data-dl="original"><span class="r-menu__icon">↓</span><span><b>我的歌聲＋原唱人聲</b><small>WAV・${minSec(total)}</small></span></button>
           <button role="menuitem" data-dl="inst"><span class="r-menu__icon">↓</span><span><b>我的歌聲＋伴奏</b><small>無原唱・WAV・${minSec(total)}</small></span></button>
         </div>
+        <small class="r-dl__note">展示版：不會真的存檔</small>
       </span>
     </section>
 
@@ -304,7 +305,7 @@ async function main() {
     try {
       // 測試版：不真的下載檔案，只顯示已下載
       await new Promise((r) => setTimeout(r, 800));
-      showToast(`已下載：我的歌聲＋${mode === 'inst' ? '伴奏' : '原唱人聲'}`);
+      showToast(`已下載：我的歌聲＋${mode === 'inst' ? '伴奏' : '原唱人聲'}（展示版，不會真的存到電腦）`);
     } catch (err) {
       console.error(err);
       showToast('下載失敗，請重新整理再試一次');

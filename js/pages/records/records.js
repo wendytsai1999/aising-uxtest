@@ -17,7 +17,7 @@ import { TOUR_BUTTON, bindTourButton } from '../../components/tour.js';
 
 // 「使用導覽」（按了才開始，不自動播放）
 const TOUR = [
-  { target: '.rc-voice', place: 'bottom', title: '認識你的聲音', text: '首頁儲存的測驗結果：音域、聽音跟唱、選的歌。' },
+  { target: '.rc-voice', place: 'bottom', title: '認識你的聲音', text: '首頁分析過的測驗結果：音域、聽音跟唱、選的歌。' },
   { target: '.rc-row:not(.rc-row--head)', place: 'bottom', title: '演唱紀錄', text: '每次按 AI 分析都會存一筆，最多六筆。按「查看」看完整報告，「刪除」可以空出位置。' },
   { target: '.rc-row:not(.rc-row--head) .rc-check', place: 'right', title: '勾選要比較的紀錄', text: '勾兩筆以上，就可以做綜合分析。' },
   { target: '#track-btn', place: 'top', title: '綜合分析', text: '比較勾選的幾次演唱，告訴你哪裡進步了、哪些問題每次都有、接下來可以怎麼練。', done: '我知道了' }
@@ -54,7 +54,7 @@ async function main() {
   function voiceHTML() {
     const v = S.voice;
     if (!v) {
-      return `<section class="rc-voice is-empty"><b>認識你的聲音</b><span class="muted">還沒有儲存的測驗結果。到首頁做完測驗按「儲存」，就會出現在這裡。</span><a class="link-arrow" href="home.html">去首頁 →</a></section>`;
+      return `<section class="rc-voice is-empty"><b>認識你的聲音</b><span class="muted">還沒有測驗結果。到首頁做完測驗按「AI 分析」，就會出現在這裡。</span><a class="link-arrow" href="home.html">去首頁 →</a></section>`;
     }
     const song = songs.find((s) => s.id === v.song);
     let songText = '－';

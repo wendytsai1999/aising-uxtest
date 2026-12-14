@@ -100,3 +100,5 @@
 .r-empty { background: var(--white); border: var(--line); border-radius: var(--r-big); padding: 56px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
 .r-empty h2 { font-size: 24px; letter-spacing: .12em; }
 .r-empty p { font-size: 15px; color: var(--sub); line-height: 1.9; }
+/* 測試版：下載鈕下方小灰字，提醒不會真的存檔（樣子同首頁卡片的「展示版」灰字） */
+.r-dl__note { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 18px; font-size: 12px; color: var(--off-text, #8a8070); white-space: nowrap; }

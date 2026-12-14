@@ -50,12 +50,12 @@ export function reportHTML({ range, pitch, song, date }, songs) {
   const s = songs.find((x) => x.id === song);
   const voice = range || pitch
     ? `<p>${voiceText(range, pitch)}</p>`
-    : grey('還沒有測音域和聽音跟唱，所以這次沒辦法分析你的聲音。完成 01、02 後再按一次儲存，就會補上。');
+    : grey('還沒有測音域和聽音跟唱，所以這次沒辦法分析你的聲音。完成 01、02 後再按一次 AI 分析，就會補上。');
   const recs = range
     ? `<div class="recs">${pickRecs(songs, range, song).map(({ s: x, k }) => `
         <div class="recs__item"><span class="recs__name">${esc(x.title)} － ${esc(x.artist)}</span><span>${keyLabel(k)}</span></div>`).join('')}</div>`
     : grey('需要先測音域，才能推薦適合你的歌和 Key。');
-  const songPart = s ? `<p>${songText(s, range)}</p>` : grey('還沒選歌。選好歌後再按一次儲存，就會告訴你這首歌要不要升降 Key。');
+  const songPart = s ? `<p>${songText(s, range)}</p>` : grey('還沒選歌。選好歌後再按一次 AI 分析，就會告訴你這首歌要不要升降 Key。');
   return `
     <div class="report__head">
       <div><div class="eyebrow">AI REPORT</div><h2 class="report__title">你的聲音報告</h2></div>

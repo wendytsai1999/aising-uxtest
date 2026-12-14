@@ -20,7 +20,7 @@ const TOUR = [
   { target: '#step-range', place: 'right', title: '01 測音域', text: '按「開始」，用平常唱歌的聲音從最低音慢慢唱到最高音，系統會記下你唱得到的範圍。' },
   { target: '#step-pitch', place: 'right', title: '02 聽音跟唱', text: '聽到提示音後，跟著唱出同一個音，一共五個音，看看你唱得準不準。' },
   { target: '#step-song', place: 'left', title: '03 選歌', text: '輸入想練的歌，系統會用你的音域判斷適不適合，並建議要升或降幾個 Key。' },
-  { target: '#save-btn', place: 'right', title: '儲存，產生聲音報告', text: '三個步驟做完按「儲存」，下面就會出現你的聲音報告和推薦。' },
+  { target: '#save-btn', place: 'right', title: 'AI 分析，產生聲音報告', text: '三個步驟做完按「AI 分析」，下面就會出現你的聲音報告和推薦。' },
   { target: '#skip-btn', place: 'top', title: '想先唱再說？', text: '也可以按「直接練唱」跳過測驗，之後再回來補測。準備好了就開始吧！' }
 ];
 
@@ -88,8 +88,8 @@ async function main() {
     const changed = !saved || !same(draft, saved);
     saveBtn.disabled = !!busy || !hasData || !changed;
     saveBtn.classList.toggle('btn--primary', !saveBtn.disabled);
-    if (saved && changed && hasData) saveNote.textContent = '有新的結果，按儲存後才會更新下面的報告';
-    else if (saved) saveNote.textContent = `已儲存・${saved.date}`;
+    if (saved && changed && hasData) saveNote.textContent = '有新的結果，按 AI 分析後才會更新下面的報告';
+    else if (saved) saveNote.textContent = `已分析・${saved.date}`;
     else saveNote.textContent = '';
   }
 
@@ -99,7 +99,7 @@ async function main() {
     reportBox.innerHTML = reportHTML(saved, songs);
   }
 
-  // 儲存：AI 分析中 → 報告 → 右上角「已儲存」
+  // 首頁「AI 分析」鈕（程式裡仍叫 save）：分析中 → 報告 → 按鈕旁「已分析・日期」
   saveBtn.addEventListener('click', async () => {
     if (saveBtn.disabled) return;
     ctx.setBusy('save');
@@ -110,7 +110,7 @@ async function main() {
     store.update((d) => { d.saved = saved; });
     showReport();
     ctx.setBusy(null);
-    showToast('已儲存，報告產生完成');
+    showToast('分析完成');
     ux('trigger', { name: 'save' });   // 測試版：任務一在這裡換題
   });
 
