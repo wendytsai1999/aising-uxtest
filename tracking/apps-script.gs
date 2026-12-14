@@ -325,7 +325,7 @@ function write_(name, rows) {
 }
 
 function sec_(ms) { return Math.round(ms / 100) / 10; }
-function pct_(a, b) { return b ? Math.round(a / b * 100) + '%' : ''; }
+function pct_(a, b) { return b ? "'" + Math.round(a / b * 100) + '%' : ''; }   // 前面加 ' 讓試算表把它當成文字，不會變成百分比格式
 
 // ---------- 寫註解用的小工具 ----------
 // 時間寫成「時:分:秒.毫秒」（和原始紀錄「發生時間」欄顯示的一樣）
