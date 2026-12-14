@@ -241,6 +241,15 @@
       '<p class="uxbar__text">' + esc(text) + '</p><div class="uxbar__btns">' + btns + '</div>';
   }
 
+  // 按完成／跳過當下，首頁「已儲存」的內容（第 1 題的系統判定要用；用鍵盤選歌也抓得到）
+  function savedState() {
+    try {
+      var s = (JSON.parse(sessionStorage.getItem('aising.demo.v1') || '{}') || {}).saved;
+      if (!s) return 'saved=none';
+      return 'saved range=' + (s.range ? 1 : 0) + ' pitch=' + (s.pitch ? 1 : 0) + ' song=' + (s.song || '');
+    } catch (e) { return ''; }
+  }
+
   function onBar(e) {
     var b = e.target.closest('[data-ux]');
     if (!b) return;
@@ -252,7 +261,7 @@
       log('task_start', { target: 'T1' });
     } else if (act === 'done' || act === 'skip') {
       if (n + 1 >= TASKS.length) addDwell(); // 最後一題：把目前這頁的時間也算進去
-      log(act === 'done' ? 'task_done' : 'task_skip', { target: 'T' + (n + 1) });
+      log(act === 'done' ? 'task_done' : 'task_skip', { target: 'T' + (n + 1), label: savedState() });
       setTask(n + 1);
       if (n + 1 < TASKS.length) log('task_start', { target: 'T' + (n + 2) });
       else log('task_all_done');

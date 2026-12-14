@@ -66,16 +66,28 @@ var FEATURES = [
   ['*', 'nav', '*', '上方導覽列']
 ];
 
+// 收件過濾：編號要英文字母開頭（P01、TEST-A）；文字一律當純文字存（開頭是 = + - @ 會被試算表當公式，前面加 ' 擋掉）；
+// 每次最多收 200 筆、每格最多 300 字。不合格的整包不收。
+var PID_RE = /^[A-Za-z][A-Za-z0-9_-]{0,19}$/;
+function txt_(v) {
+  v = String(v === undefined || v === null ? '' : v).slice(0, 300);
+  return /^[=+\-@]/.test(v) ? "'" + v : v;
+}
+function num_(v) { var n = Number(v); return v === '' || v === undefined || v === null || isNaN(n) ? '' : n; }
+
 function doPost(e) {
+  var body;
+  try { body = JSON.parse(e.postData.contents); } catch (err) { return ContentService.createTextOutput('bad'); }
+  if (!body || !PID_RE.test(String(body.pid || '')) || !Array.isArray(body.events)) return ContentService.createTextOutput('bad');
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var body = JSON.parse(e.postData.contents);
     var sh = sheet_(RAW, HEAD);
     var now = new Date();
-    var rows = (body.events || []).map(function (ev) {
-      return [now, body.pid, body.sid, ev.seq, ev.t, ev.page, ev.type,
-        ev.target || '', ev.label || '', ev.section || '', ev.dur || '', ev.vis || '', ev.task || '', ev.nav || ''];
+    var rows = body.events.slice(0, 200).map(function (ev) {
+      ev = ev || {};
+      return [now, body.pid, txt_(body.sid), num_(ev.seq), txt_(ev.t), txt_(ev.page), txt_(ev.type),
+        txt_(ev.target), txt_(ev.label), txt_(ev.section), num_(ev.dur), num_(ev.vis), txt_(ev.task), txt_(ev.nav)];
     });
     if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.length).setValues(rows);
     return ContentService.createTextOutput('ok');
@@ -155,7 +167,12 @@ function reached_(task, evs) {
       return e.type === 'click' && e.page === page && e.target === target && (!section || e.section === section);
     });
   }
-  if (task === 'T1') return clicked('home', 'act:start', 'step-range') && clicked('home', 'save-btn');
+  if (task === 'T1') {
+    // 按完成／跳過時記下的「已儲存」內容：有音域、選了〈倒帶〉才算（新版紀錄）
+    var end = evs.filter(function (e) { return (e.type === 'task_done' || e.type === 'task_skip') && e.label.indexOf('saved') === 0; }).pop();
+    if (end) return /range=1/.test(end.label) && /song=rewind(\s|$)/.test(end.label);
+    return clicked('home', 'act:start', 'step-range') && clicked('home', 'save-btn');   // 舊版紀錄沒有這欄
+  }
   if (task === 'T2') {
     // 進到報告頁時，這次練唱是〈倒帶〉、伴奏、Key −1，而且第一句有唱的是副歌
     // （點副歌歌詞跳句時，播放會從前一句尾巴開始，所以副歌前一句也算）
@@ -167,7 +184,18 @@ function reached_(task, evs) {
     });
   }
   if (task === 'T3') return clicked('report', 'dl:inst');
-  if (task === 'T4') return clicked('records', 'track-btn');
+  if (task === 'T4') {
+    // 按「綜合分析」的當下，兩筆〈愛如潮水〉都有勾（依勾選的點擊重算；進到紀錄頁時勾選會清空）
+    var on = {};
+    return evs.some(function (e) {
+      if (e.page !== 'records') return false;
+      if (e.type === 'page_enter') { on = {}; return false; }
+      if (e.type !== 'click') return false;
+      if (e.target === 'act:check') { on[e.label] = !on[e.label]; return false; }
+      if (e.target !== 'track-btn') return false;
+      return Object.keys(on).filter(function (k) { return on[k] && k.indexOf('愛如潮水') >= 0; }).length >= 2;
+    });
+  }
   return false;
 }
 
