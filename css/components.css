@@ -195,3 +195,13 @@
 .tour-again { position: absolute; right: 0; top: 0; white-space: nowrap; }   /* 樣子同「直接練唱 →」（.link-arrow） */
 /* 練唱、報告、紀錄頁：放在標題列最右邊 */
 .tour-again--inline { position: static; align-self: flex-end; margin-bottom: 6px; flex-shrink: 0; }
+/* 測試版：「使用導覽」改成膠囊按鈕（樣子同練唱頁「暫停」那顆：白底、黑框） */
+.tour-again {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--r-pill);
+  border: var(--line); background: var(--white); font-size: 14px; font-weight: 700; line-height: 1;
+}
+.tour-again::before {
+  content: "?"; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--ink); color: var(--white); font-size: 12px;
+}
+.tour-again:hover { transform: translateY(-1px); box-shadow: 0 3px 0 var(--ink); }
