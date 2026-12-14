@@ -1,10 +1,10 @@
 // 作業三 UX 評估：Google 試算表收件箱（第二版）
 // 1. 收資料：測試版網頁的 js/ux-log.js 會把紀錄送到這裡，寫進「原始紀錄」工作表。
-// 2. 整理：在 Apps Script 編輯器選 summarize 按「執行」，會產生五張分析表：
-//    「任務完成」「停留時間」「首頁各步驟」「動線」「功能點擊」，以及問卷的「問卷分數」（SUS、PU）。
-// 3. 建問卷：第一次使用時選 createForm 按「執行」，會建好 Google 表單，
-//    並把「預先填入」連結寫在試算表的「問卷設定」工作表（貼到 ux-log.js 的 FORM_URL）。
-// 依據：Hilbert & Redmiles (2000) 建議記錄的三類資料（時間、實際與預期的使用順序、功能使用次數）。
+// 2. 整理：summarize 會產生六張分析表：
+//    「任務完成」「停留時間」「首頁各步驟」「動線」「功能點擊」「問卷分數」（SUS、PU）。
+//    已設定自動執行（setupAuto）：每次有人交問卷、以及每小時各跑一次；也可以在上方選 summarize 按「執行」手動跑。
+// 3. 問卷已建好（createForm_ 只在第一次用過，名稱後面加 _ 讓它不出現在下拉選單）。
+// 依據：Hilbert & Redmiles (2000) 的介面事件分析類型（轉換、次數與摘要統計、序列偵測、序列比較）。
 
 // 收紀錄的試算表（網址 /d/ 後面那串）
 var SS_ID = '120H7mCns8pnvLlLyghKsNKfbCVE007KH9uyRuDuUca8';
@@ -171,6 +171,12 @@ function reached_(task, evs) {
 }
 
 function summarize() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(60000)) return;   // 另一次 summarize 還在跑
+  try { summarize_(); } finally { lock.releaseLock(); }
+}
+
+function summarize_() {
   var ev = rawEvents_();
   var pids = [], pages = [];
   ev.forEach(function (e) {
@@ -309,7 +315,7 @@ var OPEN_ITEMS = [
   '如果你真的要練唱，哪個功能你會用、哪個不會用？為什麼？'
 ];
 
-function createForm() {
+function createForm_() {
   var form = FormApp.create('A-ISING 使用後問卷');
   form.setDescription(FORM_DESC);
   try { form.setRequireLogin(false); } catch (e) { /* 個人帳號沒有這個設定 */ }
@@ -394,7 +400,7 @@ function scoreSurvey_() {
 }
 
 // 已經建好的表單：重新套用說明文字，並讓自動帶入的兩格不必填（改了 FORM_DESC 後可再執行一次）
-function applyFormSettings() {
+function applyFormSettings_() {
   var id = sheet_('問卷設定').getRange(4, 2).getValue();
   var form = FormApp.openById(id);
   form.setDescription(FORM_DESC);
@@ -402,4 +408,33 @@ function applyFormSettings() {
     var t = it.getTitle();
     if (t === FORM_PID || t === FORM_PAGE) it.asTextItem().setRequired(false);
   });
+}
+
+// ---------- 自動執行＋受試者連結 ----------
+var SITE = 'https://wendytsai1999.github.io/aising-uxtest/';
+var N_PARTICIPANTS = 8;
+
+// 執行一次即可：建立自動觸發（交問卷時、每小時），並把受試者連結寫進「問卷設定」
+function setupAuto() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'summarize') ScriptApp.deleteTrigger(t);
+  });
+  var formId = sheet_('問卷設定').getRange(4, 2).getValue();
+  ScriptApp.newTrigger('summarize').forForm(formId).onFormSubmit().create();
+  ScriptApp.newTrigger('summarize').timeBased().everyHours(1).create();
+  writeLinks_();
+}
+
+function writeLinks_() {
+  var sh = sheet_('問卷設定');
+  var rows = [['受試者連結（每人一個，問卷會在任務做完後自動出現）', '']];
+  for (var i = 1; i <= N_PARTICIPANTS; i++) {
+    var pid = 'P' + (i < 10 ? '0' + i : i);
+    rows.push([pid, SITE + '?pid=' + pid]);
+  }
+  rows.push(['同一台電腦換人前（或改用無痕視窗、換人前全部關掉）', SITE + '?pid=end']);
+  sh.getRange(6, 1, sh.getMaxRows() - 5, 2).clearContent();
+  sh.getRange(6, 1, rows.length, 2).setValues(rows);
+  sh.getRange(6, 1).setFontWeight('bold');
+  sh.autoResizeColumn(1);
 }
