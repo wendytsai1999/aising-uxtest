@@ -79,7 +79,8 @@ export class RangeStep {
     this.root.innerHTML = `
       <div class="card__head"><span class="card__no">01</span><span class="card__name">測音域</span>${pill}</div>
       ${middle}
-      <div class="card__actions">${actions}</div>`;
+      <div class="card__actions">${actions}</div>
+      <p class="card__demo">展示版：不會錄音、沒有聲音，結果為示意</p>`;
     this.updateLock();
   }
 

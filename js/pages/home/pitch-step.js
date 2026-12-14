@@ -112,7 +112,8 @@ export class PitchStep {
     this.root.innerHTML = `
       <div class="card__head"><span class="card__no">02</span><span class="card__name">聽音跟唱</span>${pill}</div>
       ${body}
-      <div class="card__actions">${actions}</div>`;
+      <div class="card__actions">${actions}</div>
+      <p class="card__demo">展示版：不會錄音、沒有聲音，結果為示意</p>`;
     this.drawBase(s === 'run' ? null : s === 'stopped' ? this.results : r?.results);
     this.updateLock();
   }
