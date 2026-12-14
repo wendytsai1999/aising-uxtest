@@ -104,8 +104,6 @@
 .lyr__lines { display: flex; flex-direction: column; gap: 14px; transition: opacity .2s ease; }
 .lyr.is-dim .lyr__lines { opacity: .35; }
 .lyr.is-ended .lyr__lines { opacity: .55; }
-.lyr__line[data-li], .cur[data-li] { cursor: pointer; }
-.lyr__line[data-li]:hover { color: var(--ink); }
 .lyr__line { padding-left: 12px; letter-spacing: 0.16em; min-height: 1.3em; }
 .lyr__line--p2 { font-size: 18px; color: var(--off-line); }
 .lyr__line--p1, .lyr__line--n1 { font-size: 22px; color: var(--off-text); }

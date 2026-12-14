@@ -2,14 +2,18 @@
 // 畫面變暗，只留目前說明的區塊亮著；亮框和說明卡會滑到下一個位置。
 // steps: [{ target: '選擇器'（沒有＝畫面正中間的歡迎卡）, title, text, place: 'right'|'left'|'bottom'|'top' }]
 import { esc, el } from '../util.js';
+import { ux } from '../ux.js';
 
 const PAD = 10;   // 亮框比區塊大一圈
 const GAP = 18;   // 說明卡和亮框的距離
 
-export function startTour(allSteps) {
+// 測試版：結束時回傳並記錄「怎麼結束的（skip＝按 Skip、done＝看完、esc＝按 Esc）、停在第幾步、花幾秒」。
+// auto：true＝第一次進首頁自動播放（結束後才出現任務一）。
+export function startTour(allSteps, { auto = false } = {}) {
   // 畫面上沒有的區塊（例如還沒有報告）就跳過
   const steps = allSteps.filter((s) => !s.target || document.querySelector(s.target));
-  if (!steps.length) return Promise.resolve();
+  if (!steps.length) return Promise.resolve({ how: 'none', step: 0, total: 0 });
+  const t0 = Date.now();
   return new Promise((resolve) => {
     const layer = el(`
       <div class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
@@ -102,28 +106,33 @@ export function startTour(allSteps) {
       $('[data-act="next"]').focus();
     }
 
-    const finish = () => {
+    let ended = false;
+    const finish = (how) => {
+      if (ended) return;
+      ended = true;
       window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('keydown', onKey);
+      const result = { how, step: i + 1, total: steps.length };
+      ux('tour_end', { label: `how=${how} step=${i + 1}/${steps.length} auto=${auto ? 1 : 0}`, dur: Date.now() - t0, auto });
       layer.classList.add('is-out');
-      setTimeout(() => { layer.remove(); resolve(); }, 220);
+      setTimeout(() => { layer.remove(); resolve(result); }, 220);
     };
     const go = (d) => { i = Math.max(0, Math.min(steps.length - 1, i + d)); show(); };
     // 捲動、改視窗大小時：亮框和說明卡要立刻貼著區塊，不要有滑動的動畫（才不會延遲跟上）
     const onResize = () => { fixCache = null; layer.classList.add('is-follow'); place(); };
     const onScroll = () => { layer.classList.add('is-follow'); place(); };
     const onKey = (e) => {
-      if (e.key === 'Escape') finish();
-      else if (e.key === 'ArrowRight') (i === steps.length - 1 ? finish() : go(1));
+      if (e.key === 'Escape') finish('esc');
+      else if (e.key === 'ArrowRight') (i === steps.length - 1 ? finish('done') : go(1));
       else if (e.key === 'ArrowLeft') go(-1);
     };
 
     layer.addEventListener('click', (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
-      if (act === 'skip') finish();
+      if (act === 'skip') finish('skip');
       else if (act === 'prev') go(-1);
-      else if (act === 'next') (i === steps.length - 1 ? finish() : go(1));
+      else if (act === 'next') (i === steps.length - 1 ? finish('done') : go(1));
     });
     window.addEventListener('resize', onResize);
     window.addEventListener('scroll', onScroll, true);   // 頁面捲動時亮框跟著走

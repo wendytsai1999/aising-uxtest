@@ -1,4 +1,5 @@
-// 練唱頁：歌曲和錄音分開控制。只有「歌在播＋錄音中」的時間才算數。
+// 練唱頁：測試版把播放和錄音合成一顆「開始」（按下去歌開始播、同時錄音；再按一次兩個一起暫停）。
+// 只有「歌在播＋錄音中」的時間才算數。
 import { store } from '../../store.js';
 import { loadDemoUser } from '../../data.js';
 import { today } from '../../util.js';
@@ -11,13 +12,13 @@ import { SUNG_MIN } from '../../practice/fake-user.js';
 import { Lyrics } from './lyrics.js';
 import { bindTourButton } from '../../components/tour.js';
 import { voiceUrl } from '../../audio/sing.js';
+import { ux } from '../../ux.js';
 
 // 「使用導覽」（按了才開始，不自動播放）
 const TOUR = [
-  { target: '#settings', place: 'bottom', title: '練唱設定', text: '可以換歌、選原唱或伴奏、調音量和 Key、跳過前奏、開關音高線。開始錄音後，歌和 Key 就會鎖住。' },
-  { target: '#play-btn', place: 'bottom', title: '▶ 播放', text: '只播歌、不錄音，可以先聽熟旋律。' },
-  { target: '#rec-btn', place: 'bottom', title: '● 錄音', text: '按下就開始錄你的歌聲。' },
-  { target: '#progress', place: 'bottom', title: '進度條', text: '隨時可以拖到想重唱的地方。' },
+  { target: '#settings', place: 'bottom', title: '練唱設定', text: '可以換歌、選原唱或伴奏、調音量和 Key、跳過前奏、開關音高線。按「開始」之後，歌、Key 和跳過前奏就會鎖住。' },
+  { target: '#rec-btn', place: 'bottom', title: '● 開始', text: '按下去歌開始播，同時錄你的歌聲；再按一次就一起暫停。' },
+  { target: '#progress', place: 'bottom', title: '進度條', text: '隨時可以拖到想唱的地方。' },
   { target: '#lyrics', place: 'top', title: '歌詞和音高線', text: '灰線是正確的音高，你唱的音會疊在上面：綠色＝準、紅色＝不準。' },
   { target: '#analyze-btn', place: 'top', title: 'AI 分析', text: '唱完按這裡，就會產生逐句的練唱報告。', done: '開始練唱' }
 ];
@@ -44,7 +45,7 @@ async function noSongIntro() {
   $('song-artist').textContent = '';
   $('time').textContent = '00:00 / 00:00';
   $('key-val').textContent = '－';
-  const ctrls = [...document.querySelectorAll('#settings button, #settings input, #play-btn, #rec-btn, #progress')];
+  const ctrls = [...document.querySelectorAll('#settings button, #settings input, #rec-btn, #progress')];
   ctrls.forEach((c) => { c.disabled = true; });
   document.querySelectorAll('#mode button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   $('lyr-lines').innerHTML = '<p class="lyr__empty">還沒選歌。<br>請在上方「歌曲」輸入歌名。</p>';
@@ -102,6 +103,7 @@ async function main() {
     mode: NO_SONG ? 'inst' : 'original',   // 一般預設伴奏；展示版〈倒帶〉設成原唱
     volume: 0.5,
     skipIntro: false,
+    seeked: false,            // 測試版：有沒有拖過進度條（任務二判定用）
     showPitch: true,
     playing: false,
     rec: 'off',               // off｜on｜paused｜done
@@ -172,7 +174,7 @@ async function main() {
 
   function refresh() {
     const t = active().currentTime || 0;
-    const dur = active().duration || song.duration;
+    const d0 = active().duration, dur = Number.isFinite(d0) && d0 > 0 ? d0 : song.duration;
     const recording = S.rec !== 'off';
     const locked = recording;           // 開始錄音後：歌曲、Key、跳過前奏不能改
     const done = S.rec === 'done';
@@ -197,14 +199,10 @@ async function main() {
     document.querySelectorAll('#mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === S.mode)));
     $('volume').style.setProperty('--v', `${S.volume * 100}%`);
 
-    // 播放列
-    const play = $('play-btn');
-    play.textContent = S.playing ? 'II' : '▶';
-    play.setAttribute('aria-label', S.playing ? '暫停歌曲' : '播放歌曲');
-    play.disabled = done;
+    // 播放列（播放＋錄音同一顆）
     const rec = $('rec-btn');
     rec.dataset.state = S.rec === 'on' ? 'on' : 'off';
-    rec.querySelector('.recbtn__text').textContent = S.rec === 'on' ? '暫停錄音' : S.rec === 'paused' ? '繼續錄音' : '錄音';
+    rec.querySelector('.recbtn__text').textContent = S.rec === 'on' ? '暫停' : S.rec === 'paused' ? '繼續' : '開始';
     rec.disabled = done;
     const prog = $('progress');
     prog.disabled = done;
@@ -249,7 +247,6 @@ async function main() {
     Object.values(A).forEach((a) => a.pause());
     S.playing = false;
   }
-  $('play-btn').addEventListener('click', () => (S.playing ? pauseSong() : playSong()));
 
   Object.values(A).forEach((a) => a.addEventListener('ended', () => {
     if (a !== active()) return;
@@ -314,6 +311,7 @@ async function main() {
     e.stopPropagation();
     if (S.rec !== 'off') {
       $('song-tip').classList.remove('is-hidden');
+      ux('prompt', { label: '提示：開始錄音後就不能換歌' });
       clearTimeout(tipTimer);
       tipTimer = setTimeout(() => $('song-tip').classList.add('is-hidden'), 2600);
       return;
@@ -334,26 +332,22 @@ async function main() {
   document.addEventListener('click', (e) => { if (!e.target.closest('.pset__song')) setMenu(false); });
 
   let dragging = false;
+  let dragFrom = 0;
   const prog = $('progress');
   // 進度條：隨時都可以自由拖。拖回去重唱的句子，以最後一次為準；往後拖跳過的句子算沒唱
+  // 測試版：拿掉了「點歌詞跳句」，只能拖進度條；每拖一次記一筆「從幾秒拖到幾秒」
   prog.addEventListener('input', () => {
+    if (!dragging) dragFrom = active().currentTime || 0;
     dragging = true;
-    const dur = active().duration || song.duration;
+    const d0 = active().duration, dur = Number.isFinite(d0) && d0 > 0 ? d0 : song.duration;
     active().currentTime = (prog.value / 1000) * dur;
     lastT = null;
     pass++;
   });
-  prog.addEventListener('change', () => { dragging = false; });
-
-  // 點歌詞：跳到那句開頭前一點（和拖進度條一樣，換一輪、以最後一次為準）
-  $('lyr-lines').addEventListener('click', (e) => {
-    const el = e.target.closest('[data-li]');
-    if (!el || NO_SONG || S.rec === 'done') return;
-    const line = song.lines[+el.dataset.li];
-    if (!line) return;
-    active().currentTime = Math.max(0, line.start - 0.5);
-    lastT = null;
-    pass++;
+  prog.addEventListener('change', () => {
+    dragging = false;
+    S.seeked = true;
+    ux('seek', { label: `從 ${fmt(dragFrom)} 拖到 ${fmt(active().currentTime || 0)}` });
   });
 
   // ---------- 錄音 ----------
@@ -365,18 +359,12 @@ async function main() {
     return false;
   }
 
+  // 開始／暫停／繼續：歌和錄音一起
   $('rec-btn').addEventListener('click', async () => {
-    if (S.rec === 'on') { S.rec = 'paused'; return; }
-    if (S.rec === 'paused') {
-      S.rec = 'on';
-      // 繼續錄音時歌停著：自動把歌打開
-      if (!S.playing) await playSong();
-      return;
-    }
-    if (S.rec !== 'off') return;
-    if (!(await ensureMic())) return;
+    if (S.rec === 'done') return;
+    if (S.rec === 'on') { S.rec = 'paused'; pauseSong(); return; }
+    if (S.rec === 'off' && !(await ensureMic())) return;
     S.rec = 'on';
-    // 第一次錄音時歌還沒在播：歌和錄音一起開始
     if (!S.playing) await playSong();
   });
 
@@ -395,8 +383,10 @@ async function main() {
     pauseSong();
     if (S.rec !== 'off') S.rec = 'done';
     // 「AI 正在分析」在報告頁播（照 Mid 的 ReportAnalyzing）
-    store.update((d) => { d.take = { date: today(), song: song.id, key: S.key, mode: S.mode, sung: sungMap(), pending: true }; });
+    store.update((d) => { d.take = { date: today(), song: song.id, key: S.key, mode: S.mode, skipIntro: S.skipIntro, seeked: S.seeked, sung: sungMap(), pending: true }; });
     S.analyzed = true;
+    // 測試版：任務二在這裡換題，順便記下這次的設定（判定用）
+    ux('trigger', { name: 'analyze', label: `song=${song.id} key=${S.key} mode=${S.mode} skip=${S.skipIntro ? 1 : 0} seek=${S.seeked ? 1 : 0}` });
     location.href = 'report.html';
   });
 
@@ -424,11 +414,11 @@ async function main() {
     location.href = a.getAttribute('href');
   }, true);
 
-  // 空白鍵＝播放／暫停歌曲
+  // 空白鍵＝開始／暫停（和按鈕一樣）
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || e.target.closest('input, textarea, button, .scrim')) return;
     e.preventDefault();
-    if (!$('play-btn').disabled) $('play-btn').click();
+    if (!$('rec-btn').disabled) $('rec-btn').click();
   });
 
   loadAudio(0);

@@ -1,8 +1,11 @@
 // 共用彈窗：英文小標＋標題＋內容。兩顆鈕靠右；只有一顆鈕時置中。
 // tone: 'main'（主要鈕芥末黃）或 'danger'（刪除、放棄這類，主要鈕黑色）
 import { esc, el } from '../util.js';
+import { ux } from '../ux.js';
 
-export function openDialog({ eyebrow, heading, item = '', body = '', bodyHTML = '', secondary = '', primary = '我知道了', tone = 'main' }) {
+// 測試版：彈窗出現就記一筆「系統提示」（logAsPrompt: false 的不記，例如一開始的注意事項）
+export function openDialog({ eyebrow, heading, item = '', body = '', bodyHTML = '', secondary = '', primary = '我知道了', tone = 'main', logAsPrompt = true }) {
+  if (logAsPrompt) ux('prompt', { label: `彈窗：${heading}` });
   return new Promise((resolve) => {
     const content = bodyHTML || `
       <div class="dialog__body">

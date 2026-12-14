@@ -48,7 +48,7 @@ export class Lyrics {
   render(li) {
     this.li = li;
     const L = this.song.lines;
-    // 有歌詞的句子帶 data-li，點了就跳到那句（practice.js 處理）
+    // 有歌詞的句子帶 data-li（測試版拿掉了「點歌詞跳句」，只能拖進度條）
     const txt = (i, cls) => (i >= 0 && i < L.length
       ? `<div class="lyr__line lyr__line--${cls}" data-li="${i}">${esc(L[i].text)}</div>`
       : `<div class="lyr__line lyr__line--${cls}"></div>`);

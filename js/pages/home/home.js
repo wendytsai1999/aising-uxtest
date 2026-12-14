@@ -11,6 +11,7 @@ import { PitchStep } from './pitch-step.js';
 import { SongStep } from './song-step.js';
 import { reportHTML, playAnalyzing } from './report.js';
 import { startTour } from '../../components/tour.js';
+import { ux } from '../../ux.js';
 
 // 使用導覽的步驟（第一步沒有 target＝畫面中間的歡迎卡）
 const TOUR = [
@@ -67,7 +68,7 @@ async function main() {
     // 第一次用 first，之後（按重新）用 retest，結果稍微不一樣
     rangePlan() {
       const v = store.get().runs.range > 0 ? 'retest' : 'first';
-      return { ...demo.range[v], autoStop: demo.range.autoStopSeconds };
+      return { ...demo.range[v], autoStop: demo.range.autoStopSeconds, stepSec: demo.range.stepSec };
     },
     pitchPlan() {
       const v = store.get().runs.pitch > 0 ? 'retest' : 'first';
@@ -110,6 +111,7 @@ async function main() {
     showReport();
     ctx.setBusy(null);
     showToast('已儲存，報告產生完成');
+    ux('trigger', { name: 'save' });   // 測試版：任務一在這裡換題
   });
 
   const goPractice = () => { location.href = 'practice.html'; };
@@ -136,19 +138,16 @@ async function main() {
   // 標題右邊「使用導覽」：隨時可以再看一次
   document.getElementById('tour-btn').addEventListener('click', () => startTour(TOUR));
 
-  // 第一次進入：開始之前＋使用導覽；之後每次進入：提醒用有線耳麥
-  const first = !store.get().seenWelcome;
-  if (first) {
+  // 測試版：第一次進入 → 注意事項 → 使用導覽（看完或 Skip 後，任務列才出現任務一）。
+  // 「看過」記在導覽結束之後，所以導覽途中重新整理會從注意事項重來。拿掉了每次進首頁的耳麥提醒。
+  if (!store.get().seenWelcome) {
     await openDialog({
-      eyebrow: 'BEFORE YOU START', heading: '開始之前',
+      eyebrow: 'BEFORE YOU START', heading: '注意事項', logAsPrompt: false,
       bodyHTML: `
-        <div class="dialog__point"><span class="dialog__point-no">01</span><div><b>隱私</b><span class="dialog__text">你的錄音和報告會存在雲端，只有你看得到，可以隨時刪除。</span></div></div>
-        <div class="dialog__point"><span class="dialog__point-no">02</span><div><b>設備</b><span class="dialog__text">請使用有線耳麥。藍牙耳機會延遲，影響音準判斷。</span></div></div>`
+        <div class="dialog__body"><span class="dialog__text">網站裡的歌聲、分數、紀錄都是預設資料，系統不會真的錄音，但介面與操作流程都和實際使用時相同。<br><br>任務共四個，畫面上方一次出現一個，請照你直覺的方式操作；完成後會自動換下一題。</span></div>`
     });
+    await startTour(TOUR, { auto: true });
     store.update((d) => { d.seenWelcome = true; });
-    await startTour(TOUR);   // 第一次：接著自動跳使用導覽
-  } else {
-    await openDialog({ eyebrow: 'HEADSET', heading: '請使用有線耳麥', body: '藍牙耳機會延遲，影響音準判斷。' });
   }
 }
 

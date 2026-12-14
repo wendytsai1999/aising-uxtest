@@ -7,6 +7,7 @@ import { esc, makeRun } from '../../util.js';
 import { toName } from '../../music.js';
 import { renderNav } from '../../components/nav.js';
 import { showToast } from '../../components/toast.js';
+import { ux } from '../../ux.js';
 import { playAnalyzing } from '../../components/analyzing.js';
 import { audioUrl } from '../../practice/song.js';
 import { currentRecords, takeRecord, openRecord } from '../../records/records.js';
@@ -213,6 +214,7 @@ async function main() {
         console.error(err);
         if (playing === me) stopPlaying();
         showToast('讀不到我的歌聲音檔');
+        ux('prompt', { label: '提示：讀不到我的歌聲音檔' });
       }
     } else {
       origAudio.currentTime = Math.max(0, line.start - 0.3);
@@ -260,6 +262,7 @@ async function main() {
     } catch (err) {
       console.error(err);
       showToast('播放失敗，請重新整理再試一次');
+      ux('prompt', { label: '提示：播放失敗' });
       return false;
     } finally {
       playBtn.disabled = false;
@@ -295,6 +298,7 @@ async function main() {
   menu.querySelectorAll('[data-dl]').forEach((b) => b.addEventListener('click', async () => {
     const mode = b.dataset.dl;
     toggleMenu(false);
+    ux('trigger', { name: 'download', label: `dl:${mode}` });   // 測試版：任務三在這裡換題
     dlBtn.disabled = true;
     dlBtn.innerHTML = '<span class="spinner"></span> 混音中…';
     try {
@@ -304,6 +308,7 @@ async function main() {
     } catch (err) {
       console.error(err);
       showToast('下載失敗，請重新整理再試一次');
+      ux('prompt', { label: '提示：下載失敗' });
     } finally {
       dlBtn.disabled = false;
       dlBtn.textContent = '↓ 下載';

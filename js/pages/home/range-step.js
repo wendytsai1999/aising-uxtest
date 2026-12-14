@@ -1,10 +1,11 @@
 // 01 測音域
-// 正常流程：按開始 → 假的哼唱聲從低唱到高 → 按停止或 15 秒自動停 → 顯示結果。
+// 正常流程：按開始 → 假的哼唱聲從低唱到高 → 按停止或 8 秒自動停（測試版從 15 秒縮短）→ 顯示結果。
 // scenario：'noVoice'（沒偵測到聲音）、'narrow'（範圍太窄），只在「展示情境」裡用。
 import { esc, makeRun, CANCEL } from '../../util.js';
 import { alertHTML } from '../../components/alert.js';
 import { toMidi, toName } from '../../music.js';
 import { Voice, track } from '../../audio/synth.js';
+import { ux } from '../../ux.js';
 
 const HINT = '請用平常唱歌的聲音，不要用假音，從最低音慢慢唱到最高音。';
 const HINT_REC = '從最低音慢慢唱到最高音，唱完按停止。';
@@ -152,9 +153,11 @@ export class RangeStep {
     const p = this.plan;
     if (p.silent) {
       this.state = 'noVoice';
+      ux('prompt', { label: '提示框：沒偵測到聲音（測音域）' });
     } else {
       this.ctx.setDraft('range', { low: p.low, high: p.high });
       this.state = p.narrow ? 'narrow' : 'done';
+      if (p.narrow) ux('prompt', { label: '提示框：範圍好像有點窄（測音域）' });
       this.ctx.countRun?.('range');
     }
     this.ctx.setBusy(null);

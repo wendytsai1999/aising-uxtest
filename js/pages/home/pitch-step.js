@@ -7,13 +7,17 @@ import { makeRun, CANCEL } from '../../util.js';
 import { alertHTML } from '../../components/alert.js';
 import { toMidi, OK_RANGE } from '../../music.js';
 import { Voice, playTone, track } from '../../audio/synth.js';
+import { ux } from '../../ux.js';
 
 const HINT = '聽到提示音後，跟著唱出同一個音，共五個音。';
 const TARGET_Y = 46;
-const SING_MS = 2000;   // 音高穩定 2 秒就判斷
-const UNSTABLE_MS = 4000; // 一直不穩：唱滿 4 秒，取最接近的一段判斷
-const LISTEN_MS = SING_MS + 300; // 提示音和使用者唱的一樣長
-const SILENT_MS = 2300;
+// 測試版加快：每個音約 2.5 秒，五個音合計約 15 秒（原本約 27 秒）
+const SING_MS = 900;    // 音高穩定 0.9 秒就判斷
+const UNSTABLE_MS = 1600; // 一直不穩：唱滿 1.6 秒，取最接近的一段判斷
+const LISTEN_MS = SING_MS + 200; // 提示音和使用者唱的一樣長
+const SILENT_MS = 1000;
+const GAP_MS = 300;     // 音和音之間
+const RETRY_MS = 500;   // 沒聽到聲音的提示停留
 
 const centsToY = (c) => Math.max(8, Math.min(88, TARGET_Y - c * 0.11));
 const isOk = (c) => Math.abs(c) / 100 <= OK_RANGE; // c 是音分（1 個半音＝100 音分）
@@ -165,7 +169,7 @@ export class PitchStep {
         this.retrying = false;
         this.render();
         this.drawTraceFinal(res);
-        await run.wait(600);
+        await run.wait(GAP_MS);
       }
       this.complete();
     } catch (err) {
@@ -190,7 +194,8 @@ export class PitchStep {
         if (attempt === 0 && this.plan.retry) {
           this.retrying = true; // 紅色提示：這個音再唱一次
           this.render();
-          await run.wait(1500);
+          ux('prompt', { label: '提示框：沒聽到聲音，這個音再唱一次（聽音跟唱）' });
+          await run.wait(RETRY_MS);
           continue;
         }
         return { result: 'none' };
@@ -252,6 +257,7 @@ export class PitchStep {
     this.ctx.setDraft('pitch', { targets: this.plan.targets, results });
     const none = results.filter((r) => r.result === 'none').length;
     this.state = none >= 3 ? 'manyNone' : 'done';
+    if (none >= 3) ux('prompt', { label: '提示框：好像沒收到你的聲音（聽音跟唱）' });
     this.ctx.countRun?.('pitch');
     this.ctx.setBusy(null);
     this.render();

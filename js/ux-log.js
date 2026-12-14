@@ -1,7 +1,9 @@
 // 作業三 UX 評估：後台使用紀錄＋任務列（只在網址帶 ?pid=受試者編號 時啟動）
-// 記錄：每頁停留時間、點擊順序（動線）、點了哪些功能、每題任務的開始／完成／跳過。
+// 記錄：每頁停留時間、點擊順序（動線）、點了哪些功能、點到不能點的地方、系統提示、拖進度條、
+//       使用導覽怎麼結束、每題任務的開始／換題／跳過。
+// 換題：做到該題的關鍵動作就自動換下一題（網站各頁用 js/ux.js 通知這裡），做不到可按「跳過這題」。
 // 不記錄：歌聲、打字內容、姓名、IP。
-// 用法：給受試者的連結＝ index.html?pid=P01。編號存在這台電腦的瀏覽器，換頁後沿用。
+// 用法：給受試者的連結＝ …/aising-uxtest/?pid=P01（會直接進首頁）。編號存在這台電腦的瀏覽器，換頁後沿用。
 // 結束測試：任一頁網址加 ?pid=end，停止記錄並清掉任務進度。
 // 備用：網址加 ?uxexport=1 會下載這台電腦上的紀錄備份。
 (function () {
@@ -16,29 +18,36 @@
   // 任務文字（給目標，不給步驟）
   var TASKS = [
     '你想練〈倒帶〉，但不確定自己唱不唱得上去。請讓網站告訴你，這首歌該怎麼唱才適合你。',
-    '用伴奏、Key 比原調低一個，從副歌開始唱〈倒帶〉，唱完拿到 AI 的評分。',
+    '用伴奏、Key 比原調低一個，跳過前奏開始唱〈倒帶〉，唱完拿到 AI 的評分。',
     '把這次唱的歌存到電腦，要伴奏版，不要有原唱。',
     '你之前唱過兩次〈愛如潮水〉，想知道自己有沒有進步。'
   ];
+  // 每一題「換下一題」的動作：1 首頁按儲存、2 練唱頁按 AI 分析、3 報告頁選了一種下載、4 紀錄頁按綜合分析
+  var TRIGGERS = ['save', 'analyze', 'download', 'track'];
+  var URGE_MS = 3 * 60 * 1000;           // 同一題實際在看的時間超過 3 分鐘，「跳過這題」變明顯
 
   var PID_KEY = 'aising.ux.pid';
   var SID_KEY = 'aising.ux.sid';
   var TASK_KEY = 'aising.ux.task';       // 目前第幾題：-1＝還沒開始，0..3，4＝全部做完
   var BACKUP_KEY = 'aising.ux.backup';
   var DWELL_KEY = 'aising.ux.dwell';     // 做任務期間，每頁畫面看得到的累計毫秒（給問卷第 1 題用）
-  var PAGE_NAME = { index: '登入頁', home: '首頁', practice: '練唱頁', report: '報告頁', records: '紀錄頁' };
+  var URGE_KEY = 'aising.ux.urge';       // 目前這題實際在看的累計毫秒 { task, ms }
+  var PAGE_NAME = { home: '首頁', practice: '練唱頁', report: '報告頁', records: '紀錄頁' };
 
   var params = new URLSearchParams(location.search);
   var pidParam = params.get('pid');
   try {
     if (pidParam === 'end') {
-      localStorage.removeItem(PID_KEY); localStorage.removeItem(TASK_KEY); localStorage.removeItem(DWELL_KEY); sessionStorage.removeItem(SID_KEY);
+      localStorage.removeItem(PID_KEY); localStorage.removeItem(TASK_KEY); localStorage.removeItem(DWELL_KEY); localStorage.removeItem(URGE_KEY);
+      sessionStorage.removeItem(SID_KEY); sessionStorage.removeItem('aising.demo.v1');
       return;
     }
     if (pidParam && pidParam !== localStorage.getItem(PID_KEY)) {
       localStorage.setItem(PID_KEY, pidParam);
       localStorage.setItem(TASK_KEY, '-1'); // 新的受試者：任務從頭開始
       localStorage.removeItem(DWELL_KEY);
+      localStorage.removeItem(URGE_KEY);
+      sessionStorage.removeItem('aising.demo.v1');   // 網站狀態也從頭開始（注意事項、導覽會再出現）
     }
   } catch (e) { /* 私密模式等情況 */ }
   var pid = null;
@@ -46,8 +55,9 @@
   if (!pid) return; // 沒有編號＝一般瀏覽，不記錄
 
   // 頁面最上方留一條給任務列（fit.js 會看這個 class，把整頁往下移、縮放時把它算進去）
-  var BAR_H = 64;
+  var BAR_H = 96;
   document.documentElement.classList.add('has-uxbar');
+  document.documentElement.setAttribute('data-uxbar', String(BAR_H));
 
   var sid;
   try {
@@ -97,7 +107,8 @@
   }
 
   // 點到的是哪個功能：給每個按鈕一個固定的名字，試算表才能對照功能清單
-  var CLICKABLE = 'button, a, input, select, [role="button"], [role="menuitem"], [role="option"], [data-act], [data-li], [data-song], [data-id]';
+  // （歌詞不能點了，所以不在這裡；點歌詞會記成「點到不能點的地方」）
+  var CLICKABLE = 'button, a, input, select, [role="button"], [role="menuitem"], [role="option"], [data-act], [data-song]';
   function describe(node) {
     var t = node.closest ? node.closest(CLICKABLE) : null;
     if (!t || t.closest('[data-ux-bar]')) return null;
@@ -106,14 +117,27 @@
     var key = t.id ||
       (d.act && 'act:' + d.act) || (d.mode && 'mode:' + d.mode) || (d.key && 'key:' + d.key) ||
       (d.play && 'play:' + d.play) || (d.dl && 'dl:' + d.dl) || (d.song && 'song:' + d.song) ||
-      (d.id && 'song:' + d.id) || (d.li !== undefined && 'lyric') || (d.tour !== undefined && 'tour') ||
+      (d.id && 'song:' + d.id) || (d.tour !== undefined && 'tour') ||
       (d.g !== undefined && 'demo:' + d.g + '-' + d.i) || (href && 'href:' + href) ||
       t.getAttribute('aria-label') || t.tagName.toLowerCase();
+    key = String(key).replace(/\s+/g, '_');
     var text = (t.getAttribute('aria-label') || t.textContent || t.value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-    var sec = t.closest('[id^="step-"], #report, #track, .nav, .tour, [role="dialog"], .mic-ask');
-    var section = '';
-    if (sec) section = sec.id || (sec.classList.contains('nav') ? 'nav' : sec.classList.contains('tour') ? 'tour' : sec.classList.contains('mic-ask') ? 'mic' : 'dialog');
-    return { target: key, label: text, section: section };
+    return { target: key, label: text, section: sectionOf(t) };
+  }
+  function sectionOf(t) {
+    var sec = t.closest('[id^="step-"], #report, #track, .nav, .tour, [role="dialog"]');
+    if (!sec) return '';
+    return sec.id || (sec.classList.contains('nav') ? 'nav' : sec.classList.contains('tour') ? 'tour' : 'dialog');
+  }
+  // 點到不能點的地方：記下點到的那段字（只取這個元素自己的字，不含裡面其他區塊）
+  function deadInfo(node) {
+    if (!node || node.nodeType !== 1 || node.closest('[data-ux-bar]') || node.closest('label')) return null;
+    var own = '';
+    for (var i = 0; i < node.childNodes.length; i++) if (node.childNodes[i].nodeType === 3) own += node.childNodes[i].textContent;
+    own = own.replace(/\s+/g, ' ').trim().slice(0, 20);
+    var tag = node.tagName.toLowerCase();
+    var label = own || (tag === 'img' || tag === 'svg' || node.closest('svg') ? '（圖）' : '（空白處）');
+    return { target: tag, label: label, section: sectionOf(node) };
   }
 
   function visibleNow() { return visibleMs + (visibleSince ? Date.now() - visibleSince : 0); }
@@ -121,15 +145,14 @@
   // 進入頁面（順便記是不是按了重新整理）
   var navType = '';
   try { var nav = performance.getEntriesByType('navigation')[0]; navType = nav ? nav.type : ''; } catch (e) { /* 略過 */ }
-  // 報告頁多記這次練唱的歌、Key、伴唱、從第幾句開始唱（第 2 題的系統判定要用）
+  // 報告頁多記這次練唱的設定：歌、Key、原唱或伴奏、有沒有開跳過前奏、有沒有拖進度條
   var enterLabel = document.title;
   if (page === 'report') {
     try {
       var take = (JSON.parse(sessionStorage.getItem('aising.demo.v1') || '{}') || {}).take;
       if (take) {
-        var lines = Object.keys(take.sung || {}).map(Number).filter(function (n) { return !isNaN(n); });
         enterLabel += ' song=' + take.song + ' key=' + take.key + ' mode=' + take.mode +
-          ' first=' + (lines.length ? Math.min.apply(null, lines) : '');
+          ' skip=' + (take.skipIntro ? 1 : 0) + ' seek=' + (take.seeked ? 1 : 0);
       }
     } catch (e) { /* 略過 */ }
   }
@@ -152,7 +175,7 @@
   function longestPage() {
     var d = {}, best = '', max = -1;
     try { d = JSON.parse(localStorage.getItem(DWELL_KEY) || '{}'); } catch (e) { /* 略過 */ }
-    for (var k in d) if (k !== 'index' && d[k] > max) { max = d[k]; best = k; }
+    for (var k in d) if (PAGE_NAME[k] && d[k] > max) { max = d[k]; best = k; }
     return PAGE_NAME[best] || best;
   }
 
@@ -160,7 +183,9 @@
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('[role="option"][data-id]')) return; // 首頁選歌用 mousedown 記
     var info = describe(e.target);
-    if (info) log('click', info);
+    if (info) { log('click', info); return; }
+    var dead = deadInfo(e.target);
+    if (dead) log('dead_click', dead);
   }, true);
   // 首頁選歌清單：網站在 mousedown 就選好並重畫，click 會抓不到，所以改在這裡記
   document.addEventListener('mousedown', function (e) {
@@ -195,20 +220,38 @@
   var css = '' +
     'html.has-uxbar body{padding-top:' + BAR_H + 'px}' +
     'html.has-uxbar .toast{top:' + (BAR_H + 16) + 'px}' +
-    'html.has-uxbar .mic-ask{top:' + (BAR_H + 8) + 'px}' +
     '.uxbar{position:fixed;left:0;right:0;top:0;height:' + BAR_H + 'px;z-index:2147483000;box-sizing:border-box;' +
-    'display:flex;align-items:center;gap:16px;padding:0 24px;background:#fff;border-bottom:2px solid #1E1E1E;' +
-    "font-family:'Huninn','Zen Maru Gothic',sans-serif;color:#1E1E1E;font-size:15px;line-height:1.45;letter-spacing:.04em}" +
-    '.uxbar__no{flex-shrink:0;font-weight:700;letter-spacing:.08em;font-size:14px;background:#F7E7A6;border-radius:999px;padding:4px 12px}' +
-    '.uxbar__text{flex:1;margin:0;min-width:0}' +
-    '.uxbar__btns{flex-shrink:0;display:flex;gap:8px}' +
-    '.uxbar__btn{font:inherit;font-size:14px;border:2px solid #1E1E1E;border-radius:999px;padding:6px 16px;background:#fff;color:#1E1E1E;cursor:pointer;text-decoration:none;white-space:nowrap}' +
-    '.uxbar__btn--main{background:#E8BE1E;font-weight:700}';
+    'display:flex;align-items:center;gap:20px;padding:0 28px;background:#E8BE1E;border-bottom:3px solid #1E1E1E;' +
+    "font-family:'Huninn','Zen Maru Gothic',sans-serif;color:#1E1E1E;font-size:20px;line-height:1.45;letter-spacing:.04em}" +
+    '.uxbar__no{flex-shrink:0;font-weight:700;letter-spacing:.08em;font-size:17px;background:#fff;border:2px solid #1E1E1E;border-radius:999px;padding:6px 16px}' +
+    '.uxbar__text{flex:1;margin:0;min-width:0;font-weight:700}' +
+    '.uxbar__btns{flex-shrink:0;display:flex;gap:8px;align-items:center}' +
+    '.uxbar__btn{font:inherit;font-size:18px;border:2px solid #1E1E1E;border-radius:999px;padding:8px 22px;background:#fff;color:#1E1E1E;cursor:pointer;text-decoration:none;white-space:nowrap;font-weight:700}' +
+    '.uxbar__skip{font:inherit;font-size:13px;border:0;background:none;color:#6B6358;cursor:pointer;text-decoration:underline;padding:4px 6px;white-space:nowrap}' +
+    '.uxbar__skip.is-urge{font-size:16px;color:#1E1E1E;background:#fff;border:2px solid #1E1E1E;border-radius:999px;padding:6px 16px;text-decoration:none;font-weight:700;animation:uxbar-pulse 1.6s ease-in-out infinite}' +
+    '.uxbar.is-flash{animation:uxbar-flash .9s ease-out 2}' +
+    '@keyframes uxbar-flash{0%{background:#fff}100%{background:#E8BE1E}}' +
+    '@keyframes uxbar-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}';
   var style = document.createElement('style');
   style.textContent = css;
   (document.head || document.documentElement).appendChild(style);
 
-  function render() {
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // 目前這題實際在看的時間（切到別的分頁不算），用來決定「跳過這題」要不要變明顯
+  function urgeMs(n) {
+    try { var u = JSON.parse(localStorage.getItem(URGE_KEY) || '{}'); return u.task === n ? u.ms || 0 : 0; } catch (e) { return 0; }
+  }
+  setInterval(function () {
+    var n = getTask();
+    if (n < 0 || n >= TASKS.length || document.visibilityState !== 'visible') return;
+    var ms = urgeMs(n) + 1000;
+    try { localStorage.setItem(URGE_KEY, JSON.stringify({ task: n, ms: ms })); } catch (e) { /* 略過 */ }
+    var skip = document.querySelector('[data-ux="skip"]');
+    if (skip && ms >= URGE_MS) skip.classList.add('is-urge');
+  }, 1000);
+
+  function render(flash) {
     var bar = document.querySelector('[data-ux-bar]');
     if (!bar) {
       bar = document.createElement('div');
@@ -216,32 +259,32 @@
       bar.setAttribute('data-ux-bar', '');
       bar.setAttribute('role', 'region');
       bar.setAttribute('aria-label', '測試任務');
+      bar.setAttribute('aria-live', 'polite');
       document.body.appendChild(bar);
       bar.addEventListener('click', onBar);
     }
     var n = getTask();
-    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
     var head, text, btns;
     if (n < 0) {
-      head = '測試說明';
-      text = '等一下會有 ' + TASKS.length + ' 個小任務，一次一個，顯示在這一條。請照自己的想法操作，不用急，沒有對錯。準備好就按「開始」。';
-      btns = '<button class="uxbar__btn uxbar__btn--main" data-ux="start">開始</button>';
+      head = '準備中';
+      text = '請先看完「注意事項」和使用導覽，任務會出現在這裡。';
+      btns = '';
     } else if (n < TASKS.length) {
       head = '任務 ' + (n + 1) + '／' + TASKS.length;
       text = TASKS[n];
-      btns = '<button class="uxbar__btn uxbar__btn--main" data-ux="done">' + (n === TASKS.length - 1 ? '完成' : '完成，下一題') + '</button>' +
-        '<button class="uxbar__btn" data-ux="skip">做不到，跳過</button>';
+      btns = '<button class="uxbar__skip' + (urgeMs(n) >= URGE_MS ? ' is-urge' : '') + '" data-ux="skip">跳過這題</button>';
     } else {
       head = '任務全部完成';
       text = FORM_URL ? '謝謝你！最後請按右邊的按鈕填問卷（約 5 分鐘）。' : '謝謝你！請回到問卷繼續填寫。';
       var formUrl = FORM_URL.replace('{pid}', encodeURIComponent(pid)).replace('{page}', encodeURIComponent(longestPage()));
-      btns = FORM_URL ? '<a class="uxbar__btn uxbar__btn--main" data-ux="form" href="' + esc(formUrl) + '" target="_blank" rel="noopener">去填問卷</a>' : '';
+      btns = FORM_URL ? '<a class="uxbar__btn" data-ux="form" href="' + esc(formUrl) + '" target="_blank" rel="noopener">去填問卷</a>' : '';
     }
     bar.innerHTML = '<span class="uxbar__no">' + esc(head) + '</span>' +
       '<p class="uxbar__text">' + esc(text) + '</p><div class="uxbar__btns">' + btns + '</div>';
+    if (flash) { bar.classList.remove('is-flash'); void bar.offsetWidth; bar.classList.add('is-flash'); }
   }
 
-  // 按完成／跳過當下，首頁「已儲存」的內容（第 1 題的系統判定要用；用鍵盤選歌也抓得到）
+  // 換題或跳過當下，首頁「已儲存」的內容（第 1 題的系統判定要用；用鍵盤選歌也抓得到）
   function savedState() {
     try {
       var s = (JSON.parse(sessionStorage.getItem('aising.demo.v1') || '{}') || {}).saved;
@@ -250,31 +293,61 @@
     } catch (e) { return ''; }
   }
 
+  // 結束目前這題（next＝做到換題動作、skip＝按跳過），進到下一題
+  function endTask(kind, label) {
+    var n = getTask();
+    if (n < 0 || n >= TASKS.length) return;
+    if (n + 1 >= TASKS.length) addDwell(); // 最後一題：把目前這頁的時間也算進去
+    log(kind === 'next' ? 'task_next' : 'task_skip', { target: 'T' + (n + 1), label: label });
+    setTask(n + 1);
+    if (n + 1 < TASKS.length) log('task_start', { target: 'T' + (n + 2) });
+    else log('task_all_done');
+    flush(false);
+    render(true);
+  }
+
+  function startFirstTask() {
+    if (getTask() >= 0) return;
+    setTask(0);
+    log('task_start', { target: 'T1' });
+    flush(false);
+    render(true);
+  }
+
   function onBar(e) {
     var b = e.target.closest('[data-ux]');
     if (!b) return;
     var act = b.getAttribute('data-ux');
-    var n = getTask();
     if (act === 'form') { log('task_bar', { target: 'form' }); flush(false); return; }
-    if (act === 'start') {
-      setTask(0);
-      log('task_start', { target: 'T1' });
-    } else if (act === 'done' || act === 'skip') {
-      if (n + 1 >= TASKS.length) addDwell(); // 最後一題：把目前這頁的時間也算進去
-      log(act === 'done' ? 'task_done' : 'task_skip', { target: 'T' + (n + 1), label: savedState() });
-      setTask(n + 1);
-      if (n + 1 < TASKS.length) log('task_start', { target: 'T' + (n + 2) });
-      else log('task_all_done');
+    if (act === 'skip') {
+      var n = getTask();
+      endTask('skip', n === 0 ? savedState() : (urgeMs(n) >= URGE_MS ? '跳過鈕已變明顯' : ''));
     }
-    flush(false);
-    render();
   }
+
+  // 網站各頁傳來的事（js/ux.js）
+  document.addEventListener('aising-ux', function (e) {
+    var d = e.detail || {};
+    if (d.type === 'trigger') {
+      var n = getTask();
+      // 只看目前這一題的換題動作（例如做第 1 題時先按了 AI 分析，不會跳題）
+      if (n >= 0 && n < TASKS.length && TRIGGERS[n] === d.name) endTask('next', n === 0 ? savedState() : (d.label || ''));
+      else log('action', { target: d.name, label: d.label || '' });
+    } else if (d.type === 'tour_end') {
+      log('tour_end', { label: d.label || '', dur: d.dur || '' });
+      if (d.auto) startFirstTask();
+    } else if (d.type === 'prompt') {
+      log('prompt', { label: d.label || '' });
+    } else if (d.type === 'seek') {
+      log('seek', { label: d.label || '' });
+    }
+  });
 
   function ready(fn) { if (document.body) fn(); else document.addEventListener('DOMContentLoaded', fn); }
   ready(render);
 
   // 其他分頁改了任務進度（例如受試者開了兩個分頁）時同步
-  window.addEventListener('storage', function (e) { if (e.key === TASK_KEY) render(); });
+  window.addEventListener('storage', function (e) { if (e.key === TASK_KEY) render(true); });
 
   if (params.get('uxexport') === '1') {
     window.addEventListener('load', function () {

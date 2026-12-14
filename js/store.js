@@ -3,9 +3,9 @@
 const KEY = 'aising.demo.v1';
 
 const EMPTY = {
-  loggedIn: false,
+  loggedIn: true,       // 測試版：沒有登入頁，一進來就當作已登入
   seenWelcome: false,   // 看過「開始之前」
-  micAllowed: false,    // 假的麥克風權限
+  micAllowed: true,     // 測試版：不跳麥克風詢問，直接當作已允許
   runs: { range: 0, pitch: 0 }, // 做過幾次（第二次起用 retest 資料）
   saved: null,          // { range, pitch, song, date }
   take: null,           // 最近一次分析過的練唱 { date, song, key, mode, sung: { 句: [字…] } }

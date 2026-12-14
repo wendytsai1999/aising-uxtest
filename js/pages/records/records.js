@@ -10,6 +10,7 @@ import { openDialog } from '../../components/dialog.js';
 import { showToast } from '../../components/toast.js';
 import { alertHTML } from '../../components/alert.js';
 import { playAnalyzing, failedHTML } from '../../components/analyzing.js';
+import { ux } from '../../ux.js';
 import { currentRecords, deleteRecord, loadRecordFile, statsOf, hasReport } from '../../records/records.js';
 import { buildTracking, trackingHTML } from './tracking.js';
 import { TOUR_BUTTON, bindTourButton } from '../../components/tour.js';
@@ -129,6 +130,7 @@ async function main() {
     if (act === 'view' && rec && !hasReport(rec)) {
       e.preventDefault();
       showToast('展示版只有〈倒帶〉和〈愛如潮水〉的完整報告');
+      ux('prompt', { label: '提示：展示版只有〈倒帶〉和〈愛如潮水〉的完整報告' });
     }
     if (act === 'view' && rec && hasReport(rec) && DEMO) e.preventDefault();
     if (act === 'del' && rec) await removeRecord(rec);
@@ -177,6 +179,8 @@ async function main() {
     if (busy || S.selected.size < 2) return;
     busy = true;
     const picked = S.records.filter((r) => S.selected.has(r.id)).sort((a, b) => a.date.localeCompare(b.date));
+    // 測試版：任務四在這裡換題，記下勾了哪幾筆（判定用）
+    ux('trigger', { name: 'track', label: picked.map((r) => `${r.title} ${r.date}`).join('、') });
     const box = $('#track');
     box.classList.remove('is-hidden');
     box.classList.add('rc-track--center');
