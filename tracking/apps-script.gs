@@ -701,22 +701,22 @@ function summarize_() {
 }
 
 // ---------- 問卷（Google 表單） ----------
-// 題目文字和設計文件一致：SUS 依 Brooke (1996) 標準版（正反題不變），中文寫得更白話（Lewis, 2018：小幅改字不影響信效度），
-// 第 8 題原文是 cumbersome，Lewis (2018) 指出可換成較好懂的 awkward，這裡寫成「不順手」；PU 依 Davis (1989) 改寫。
+// 題目文字和設計文件一致：SUS 用全正向版（Sauro & Lewis, 2011；Lewis, 2018 圖 2），10 題都是正面說法，
+// 中文自行翻譯、寫得白話；計分每題都是「分數 − 1」。PU 依 Davis (1989) 改寫。
 var FORM_DESC = '謝謝你完成剛才的任務！這份問卷約 5 分鐘，答案沒有對錯，請依照剛才使用的感覺作答。\n填寫時請不要關掉這個分頁，關掉的話已填的答案可能會不見。';
 var FORM_PID = '受試者編號（自動帶入，不用改）';
 var FORM_PAGE = '剛才做任務時，你停留最久的頁面（自動帶入，不用改）';
 var SUS_ITEMS = [
   '我想我會經常使用 A-ISING。',
-  '我覺得 A-ISING 有些地方設計得太複雜，其實沒有必要。',
+  '我覺得 A-ISING 的設計很簡單。',
   '我覺得 A-ISING 很容易使用。',
-  '我覺得我需要懂技術的人幫忙，才能使用 A-ISING。',
+  '我覺得自己不需要別人協助，就能使用 A-ISING。',
   '我覺得 A-ISING 的各項功能整合得很好。',
-  '我覺得 A-ISING 有太多地方前後不一致。',
+  '我覺得 A-ISING 各個地方的設計很一致。',
   '我想大部分的人都能很快學會使用 A-ISING。',
-  '我覺得 A-ISING 用起來很不順手。',
+  '我覺得 A-ISING 操作起來很順手。',
   '我對自己操作 A-ISING 很有信心。',
-  '我需要先學很多東西，才能開始使用 A-ISING。'
+  '我覺得自己不需要事先學習很多東西，就能開始使用 A-ISING。'
 ];
 var PU_ITEMS = [
   '使用 A-ISING 會讓我更快找到自己唱不準的地方。',
@@ -819,8 +819,7 @@ function scoreSurvey_() {
   var head1 = ['受試者'], n7 = ['表單回應的「受試者編號」'];
   for (var i = 1; i <= 10; i++) {
     head1.push('SUS' + i + ' 原始', 'SUS' + i + ' 換算');
-    n7.push('表單回應 SUS 第 ' + i + ' 題的分數（1–5）',
-      i % 2 === 1 ? '正面題：原始分數 − 1（0–4）' : '反面題：5 − 原始分數（0–4）');
+    n7.push('表單回應 SUS 第 ' + i + ' 題的分數（1–5）', '原始分數 − 1（0–4）');
   }
   head1.push('換算合計', 'SUS 分數（合計×2.5）');
   n7.push('SUS1–SUS10 的換算分數相加（0–40）', '換算合計 × 2.5（0–100 分）');
@@ -834,7 +833,7 @@ function scoreSurvey_() {
     for (var j = 0; j < 10; j++) {
       var c = colLetter_(2 + 2 * j) + rr;   // 這題「原始」的格子
       row.push(x.sus[j] === undefined ? '' : x.sus[j]);
-      row.push(j % 2 === 0 ? '=' + c + '-1' : '=5-' + c);   // 第 1、3、5、7、9 題：分數−1；第 2、4、6、8、10 題：5−分數
+      row.push('=' + c + '-1');   // 全正向版：每題都是 分數 − 1
       conv.push(colLetter_(3 + 2 * j) + rr);
     }
     row.push('=SUM(' + conv.join(',') + ')');
@@ -852,7 +851,7 @@ function scoreSurvey_() {
   rows.forEach(function (x) {
     var ok = x.sus.length === 10 && x.sus.every(function (v) { return v !== ''; });
     var s = 0;
-    x.sus.forEach(function (v, j) { s += j % 2 === 0 ? v - 1 : 5 - v; });
+    x.sus.forEach(function (v) { s += v - 1; });   // 全正向版：每題 分數 − 1，合計 = 原始加總 − 10
     var pv = x.pu.filter(function (v) { return v !== ''; });
     var p = pv.length ? Math.round(pv.reduce(function (a, v) { return a + v; }, 0) / pv.length * 100) / 100 : '';
     var sus = ok ? s * 2.5 : '';
