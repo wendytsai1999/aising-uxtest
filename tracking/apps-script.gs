@@ -4,7 +4,8 @@
 //    寫進去的時候順便把代號翻成中文，例如 click → 「點擊 click」。
 // 2. 整理（summarize）：把「原始紀錄」和問卷回覆整理成分析表。
 //    已設定自動執行：每次有人交問卷、以及每小時各一次（setupAuto 設定的），不用自己按。
-//    每張表第 1 列是逐欄說明：每一欄的資料從「原始紀錄」哪一欄來、怎麼算。
+//    說明都寫在註解裡（格子右上角的小黑三角，滑鼠移過去就看得到）：
+//    欄名的註解＝這一欄從哪裡來、怎麼算；有些表每一格也有註解，寫這一格是用「原始紀錄」第幾列算出來的。
 // 依據：Hilbert & Redmiles (2000) 的介面事件分析類型（轉換、次數與摘要統計、序列偵測、序列比較）。
 
 // 收紀錄的試算表（網址 /d/ 後面那串）
@@ -262,14 +263,16 @@ function rawSheet_() {
 }
 
 // 讀原始紀錄 → 依受試者、發生時間排好；重複送來的同一筆只留一次（分頁編號＋流水號＋發生時間相同）
+// 每一筆記下它在「原始紀錄」是第幾列（row），寫進註解，方便回去對照。
 function rawEvents_() {
   var sh = rawSheet_();
   if (sh.getLastRow() < 2) return [];
   var seen = {};
-  return sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues().map(function (r) {
+  return sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues().map(function (r, i) {
     var t = r[col_('發生時間')];
     var ms = t instanceof Date ? t.getTime() : (Date.parse(t) || 0);
     return {
+      row: i + 2,
       pid: String(r[col_('受試者')]), ms: ms, page: code_(r[col_('頁面')]), type: code_(r[col_('事件')]),
       target: code_(r[col_('按鈕')]), section: code_(r[col_('區塊')]), extra: String(r[col_('補充')]),
       dur: Number(r[col_('停留毫秒')]) || 0, vis: Number(r[col_('可見毫秒')]) || 0,
@@ -287,57 +290,112 @@ function rawEvents_() {
   });
 }
 
-// 寫一張分析表。rows 裡一般的列是陣列；{ note: [...] } 是「逐欄說明」列（灰色小字，寫這一欄的資料從哪來、怎麼算），
-// 它下面那一列就是欄名（粗體）。第 1 列是說明、第 2 列是欄名、第 3 列起是資料。
+// 寫一張分析表。rows 裡可以放三種列：
+//   陣列                              → 一般的一列（沒有註解）
+//   { head: [欄名…], notes: [註解…] } → 欄名列（粗體），註解放在欄名格上，滑鼠移過去才看得到
+//   { v: [值…], n: [註解…] }          → 資料列，每一格各有自己的註解（寫這一格是原始紀錄哪幾列算出來的）
+// 第 1 列是欄名，資料從第 2 列開始。
 function write_(name, rows) {
   var ss = ss_();
   var sh = ss.getSheetByName(name) || ss.insertSheet(name);
   sh.clear();
+  sh.clearNotes();
   sh.setFrozenRows(0);
-  var noteAt = [];
-  rows = rows.map(function (r, i) { if (r && r.note) { noteAt.push(i + 1); return r.note; } return r; });
-  var w = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
-  rows = rows.map(function (r) { r = r.slice(); while (r.length < w) r.push(''); return r; });
-  if (rows.length) sh.getRange(1, 1, rows.length, w).setValues(rows);
-  noteAt.forEach(function (n) {
-    sh.getRange(n, 1, 1, w).setFontColor('#777777').setFontSize(9).setWrap(true).setVerticalAlignment('top');
-    sh.getRange(n + 1, 1, 1, w).setFontWeight('bold');
+  var vals = [], notes = [], heads = [];
+  rows.forEach(function (r, i) {
+    if (Array.isArray(r)) { vals.push(r); notes.push([]); return; }
+    if (r.head) heads.push(i + 1);
+    vals.push(r.head || r.v);
+    notes.push(r.notes || r.n || []);
   });
-  for (var c = 1; c <= w; c++) sh.setColumnWidth(c, 170);
-  sh.setFrozenRows(2);
+  var w = vals.reduce(function (m, r) { return Math.max(m, r.length); }, 1);
+  function pad(list) { return list.map(function (r) { r = r.slice(); while (r.length < w) r.push(''); return r; }); }
+  if (vals.length) {
+    var rg = sh.getRange(1, 1, vals.length, w);
+    rg.setValues(pad(vals));
+    rg.setNotes(pad(notes).map(function (r) { return r.map(function (x) { return x || ''; }); }));
+  }
+  heads.forEach(function (n) { sh.getRange(n, 1, 1, w).setFontWeight('bold'); });
+  for (var c = 1; c <= w; c++) sh.setColumnWidth(c, 150);
+  sh.setFrozenRows(1);
   return sh;
 }
 
 function sec_(ms) { return Math.round(ms / 100) / 10; }
 function pct_(a, b) { return b ? Math.round(a / b * 100) + '%' : ''; }
 
-// 切走的時間：從「切走」到下一次「切回來」（或下一次「進入頁面」）。回傳 [開始, 結束] 的清單
+// ---------- 寫註解用的小工具 ----------
+// 時間寫成「時:分:秒.毫秒」（和原始紀錄「發生時間」欄顯示的一樣）
+function clock_(ms) {
+  try { return Utilities.formatDate(new Date(ms), ss_().getSpreadsheetTimeZone(), 'HH:mm:ss.SSS'); }
+  catch (err) { return new Date(ms).toISOString().slice(11, 23); }
+}
+// 列號清單：第 3、8、12 列
+function rows_(evs) { return evs.length ? '第 ' + evs.map(function (e) { return e.row; }).join('、') + ' 列' : ''; }
+// 「事件」是某種的列，有幾列、是哪幾列
+function countNote_(what, evs) {
+  return evs.length ? what + '：\n' + rows_(evs) + '\n共 ' + evs.length + ' 列' : '原始紀錄裡沒有' + what + ' → 0';
+}
+// 補充欄去掉最後括號裡的程式代號，只留中文
+function plain_(x) { return String(x || '').replace(/（[^（）]*(=|dl:)[^（）]*）$/, ''); }
+
+// 切走的時間：從「切走」到下一次「切回來」（或下一次「進入頁面」）。回傳 [開始, 結束, 切走那列, 切回來那列]
 function hiddenSpans_(mine) {
   var spans = [], from = null;
   mine.forEach(function (e) {
-    if (e.type === 'tab_hidden' && from === null) from = e.ms;
-    else if ((e.type === 'tab_visible' || e.type === 'page_enter') && from !== null) { spans.push([from, e.ms]); from = null; }
+    if (e.type === 'tab_hidden' && from === null) from = e;
+    else if ((e.type === 'tab_visible' || e.type === 'page_enter') && from !== null) { spans.push([from.ms, e.ms, from.row, e.row]); from = null; }
   });
-  if (from !== null) spans.push([from, Infinity]);
+  if (from !== null) spans.push([from.ms, Infinity, from.row, null]);
   return spans;
 }
 // 一段時間 [a, b] 裡面，切走的毫秒數
 function hiddenIn_(spans, a, b) {
   return spans.reduce(function (s, x) { return s + Math.max(0, Math.min(b, x[1]) - Math.max(a, x[0])); }, 0);
 }
+// 一段時間 [a, b] 裡面，每一次切走各幾毫秒（寫註解用）
+function hiddenList_(spans, a, b) {
+  return spans.map(function (x) {
+    return { ms: Math.max(0, Math.min(b, x[1]) - Math.max(a, x[0])), from: x[2], to: x[3] };
+  }).filter(function (x) { return x.ms > 0; });
+}
+// 「總秒數 − 切走 = 扣掉切走的秒數」的註解
+function seenNote_(totalMs, parts) {
+  if (!parts.length) return '這段時間沒有切到別的分頁，\n所以和總秒數一樣：' + sec_(totalMs) + ' 秒';
+  var hid = parts.reduce(function (s, x) { return s + x.ms; }, 0);
+  return '總秒數 ' + sec_(totalMs) + ' 秒\n' + parts.map(function (x) {
+    return '− 切走 ' + sec_(x.ms) + ' 秒（第 ' + x.from + ' 列切走 → ' + (x.to ? '第 ' + x.to + ' 列切回來' : '之後沒有切回來') + '）';
+  }).join('\n') + '\n＝ ' + sec_(totalMs - hid) + ' 秒';
+}
 
 // ---------- 系統判定：換題的那一筆（換題 task_next）有沒有做對 ----------
-function judge_(task, endEv) {
-  var x = endEv.extra;
+// 每一題的要求（寫在註解和「各題統計」裡）
+var TASK_RULE = {
+  T1: '儲存時有測音域，歌是〈倒帶〉',
+  T2: '〈倒帶〉、伴奏、Key −1、跳過前奏（有開「跳過前奏」或有拖進度條）',
+  T3: '下載「我的歌聲＋伴奏」',
+  T4: '勾選的紀錄剛好兩筆，兩筆都是〈愛如潮水〉'
+};
+// 回傳沒做到的項目；空的＝全部做到（成功）
+function misses_(task, endEv) {
+  var x = endEv.extra, miss = [];
   function has(k) { return new RegExp('(^|[\\s（(])' + k + '(?![\\w-])').test(x); }
-  if (task === 'T1') return has('range=1') && has('song=rewind');
-  if (task === 'T2') return has('song=rewind') && has('key=-1') && has('mode=inst') && (has('skip=1') || has('seek=1'));
-  if (task === 'T3') return has('dl:inst');
-  if (task === 'T4') {
-    var list = x.replace(/^勾選的紀錄：/, '').split('、');
-    return list.length === 2 && list.every(function (s) { return s.indexOf('愛如潮水') >= 0; });
+  if (task === 'T1') {
+    if (!has('range=1')) miss.push('沒有測音域');
+    if (!has('song=rewind')) miss.push('歌不是〈倒帶〉');
+  } else if (task === 'T2') {
+    if (!has('song=rewind')) miss.push('歌不是〈倒帶〉');
+    if (!has('mode=inst')) miss.push('不是伴奏');
+    if (!has('key=-1')) miss.push('Key 不是 −1');
+    if (!has('skip=1') && !has('seek=1')) miss.push('沒開跳過前奏，也沒拖進度條');
+  } else if (task === 'T3') {
+    if (!has('dl:inst')) miss.push('下載的不是「我的歌聲＋伴奏」');
+  } else if (task === 'T4') {
+    var list = x.replace(/^勾選的紀錄：/, '').split('、').filter(String);
+    if (list.length !== 2) miss.push('勾了 ' + list.length + ' 筆，不是 2 筆');
+    if (list.some(function (s) { return s.indexOf('愛如潮水') < 0; })) miss.push('有勾到不是〈愛如潮水〉的紀錄');
   }
-  return false;
+  return miss;
 }
 
 // 每位受試者每一題的結果（任務完成、每人總覽都用）
@@ -347,28 +405,35 @@ function taskResults_(mine) {
     var start = mine.filter(function (e) { return e.type === 'task_start' && e.task === t; })[0];
     var end = mine.filter(function (e) { return (e.type === 'task_next' || e.type === 'task_skip') && e.task === t; }).pop();
     if (!start) { out[t] = null; return; }
-    var r = { started: true, ended: !!end, ok: false, why: '', total: '', seen: '', clicks: 0, prompts: 0, dead: 0 };
     var inT = mine.filter(function (e) { return e.task === t; });
-    r.clicks = inT.filter(function (e) { return e.type === 'click'; }).length;
-    r.prompts = inT.filter(function (e) { return e.type === 'prompt'; }).length;
-    r.dead = inT.filter(function (e) { return e.type === 'dead_click'; }).length;
+    var r = { started: true, ended: !!end, ok: false, why: '', total: '', seen: '', start: start, end: end, miss: [],
+      clickEv: inT.filter(function (e) { return e.type === 'click'; }),
+      promptEv: inT.filter(function (e) { return e.type === 'prompt'; }),
+      deadEv: inT.filter(function (e) { return e.type === 'dead_click'; }) };
+    r.clicks = r.clickEv.length; r.prompts = r.promptEv.length; r.dead = r.deadEv.length;
     if (end) {
-      r.ok = end.type === 'task_next' && judge_(t, end);
+      r.miss = end.type === 'task_next' ? misses_(t, end) : [];
+      r.ok = end.type === 'task_next' && !r.miss.length;
       r.why = r.ok ? '' : end.type === 'task_skip' ? '跳過' : '做錯';
-      r.total = sec_(end.ms - start.ms);
-      r.seen = sec_(end.ms - start.ms - hiddenIn_(spans, start.ms, end.ms));
+      r.totalMs = end.ms - start.ms;
+      r.hid = hiddenList_(spans, start.ms, end.ms);
+      r.total = sec_(r.totalMs);
+      r.seen = sec_(r.totalMs - hiddenIn_(spans, start.ms, end.ms));
     }
     out[t] = r;
   });
   return out;
 }
 
-
-
-// ---------- 逐欄說明會用到的句子（「」裡是「原始紀錄」的欄名） ----------
-var N_PID = '原始紀錄「受試者」。';
-var N_HIDDEN = '切走的秒數＝「事件」是「切走」那列的「發生時間」，到下一列「切回來」（或「進入頁面」）的「發生時間」，兩者相減；只算落在這段期間內的部分，有好幾次就加總。';
-function nSec_(what) { return what + '，換成秒（÷1000，取到小數 1 位）。'; }
+// 「結果」那一格的註解
+function resultNote_(t, r) {
+  if (!r) return '原始紀錄裡沒有這個人這一題的「任務開始」列 → 沒開始';
+  if (!r.ended) return '有「任務開始」（第 ' + r.start.row + ' 列），\n但沒有「換題」或「跳過這題」的列 → 沒有結束紀錄';
+  if (r.end.type === 'task_skip') return '根據：原始紀錄第 ' + r.end.row + ' 列\n「事件」是「跳過這題」→ 失敗（跳過）';
+  return '根據：原始紀錄第 ' + r.end.row + ' 列（這題結束時記下的設定）\n設定：' + plain_(r.end.extra) +
+    '\n' + t + ' 要求：' + TASK_RULE[t] + '\n' +
+    (r.ok ? '全部符合 → 成功' : '不符合：' + r.miss.join('、') + ' → 失敗（做錯）');
+}
 
 // ---------- 整理 ----------
 function summarize() {
@@ -388,144 +453,172 @@ function summarize_() {
   var results = {};
   pids.forEach(function (p) { results[p] = taskResults_(byPid[p]); });
 
-  // 1. 任務完成
-  var t1 = [{ note: [N_PID, 'T1–T4 四題各一列。',
-    '看這題的結束列（「任務」＝這題，「事件」＝「換題」或「跳過這題」）：「跳過這題」→失敗；「換題」→看那列「補充」有沒有符合判定，符合＝成功、不符合＝失敗。判定：T1 補充有 range=1 和 song=rewind；T2 有 song=rewind、key=-1、mode=inst，而且 skip=1 或 seek=1；T3 有 dl:inst；T4 勾選的紀錄剛好兩筆、兩筆都是愛如潮水。沒有「任務開始」列＝沒開始；有開始、沒有結束列＝沒有結束紀錄。',
-    '結束列的「事件」是「跳過這題」→跳過；是「換題」但判定沒過→做錯。',
-    nSec_('結束列的「發生時間」−「事件」＝「任務開始」那列的「發生時間」'),
-    '總秒數 − 這段期間被切走的秒數。' + N_HIDDEN,
-    '「任務」＝這題、而且「事件」＝「點擊」的列數（所有頁面都算；點到不能點的地方不算）。',
-    '「任務」＝這題、而且「事件」＝「系統提示」的列數。'] },
-    ['受試者', '任務', '結果', '失敗原因', '總秒數', '實際在看秒數', '點擊次數', '系統提示次數']];
+  // 1. 任務完成（每一格都有註解）
+  var t1 = [{ head: ['受試者', '任務', '結果', '失敗原因', '總秒數', '實際在看秒數', '點擊次數', '系統提示次數'],
+    notes: ['原始紀錄的「受試者」欄', '每人 T1–T4 各一列；滑到格子上看這題從原始紀錄第幾列開始',
+      '有照題目做完＝成功，其他＝失敗；滑到格子上看根據哪一列、怎麼判斷',
+      '按「跳過這題」＝跳過；沒照題目做＝做錯', '這題結束的時間 − 開始的時間（原始紀錄「發生時間」欄）',
+      '總秒數 − 切到別的分頁的時間', '做這題時點了幾下（原始紀錄「事件」欄是「點擊」的列）',
+      '做這題時跳出幾次提醒（原始紀錄「事件」欄是「系統提示」的列）'] }];
   var stat = {};
-  TASKS.forEach(function (t) { stat[t] = { start: 0, ok: 0, skip: 0, wrong: 0 }; });
+  TASKS.forEach(function (t) { stat[t] = { start: [], ok: [], skip: [], wrong: [] }; });
   pids.forEach(function (p) {
     TASKS.forEach(function (t) {
       var r = results[p][t];
-      if (!r) { t1.push([p, t, '沒開始', '', '', '', '', '']); return; }
-      stat[t].start++;
-      if (!r.ended) { t1.push([p, t, '沒有結束紀錄', '', '', '', r.clicks, r.prompts]); return; }
-      if (r.ok) stat[t].ok++; else if (r.why === '跳過') stat[t].skip++; else stat[t].wrong++;
-      t1.push([p, t, r.ok ? '成功' : '失敗', r.why, r.total, r.seen, r.clicks, r.prompts]);
+      var nTask = TASK_NAME[t] + (r ? '\n開始：原始紀錄第 ' + r.start.row + ' 列（任務開始）' + (r.ended ? '\n結束：第 ' + r.end.row + ' 列（' + (r.end.type === 'task_skip' ? '跳過這題' : '換題') + '）' : '') : '');
+      if (!r) { t1.push({ v: [p, t, '沒開始', '', '', '', '', ''], n: ['', nTask, resultNote_(t, r)] }); return; }
+      stat[t].start.push(p);
+      var nClick = countNote_('「任務」是 ' + t + '、「事件」是「點擊」的列', r.clickEv);
+      var nPrompt = countNote_('「任務」是 ' + t + '、「事件」是「系統提示」的列', r.promptEv);
+      if (!r.ended) { t1.push({ v: [p, t, '沒有結束紀錄', '', '', '', r.clicks, r.prompts], n: ['', nTask, resultNote_(t, r), '', '', '', nClick, nPrompt] }); return; }
+      if (r.ok) stat[t].ok.push(p); else if (r.why === '跳過') stat[t].skip.push(p); else stat[t].wrong.push(p);
+      var nWhy = r.ok ? '' : r.why === '跳過' ? '第 ' + r.end.row + ' 列「事件」是「跳過這題」' : '第 ' + r.end.row + ' 列是「換題」，但 ' + r.miss.join('、');
+      var nTotal = '第 ' + r.end.row + ' 列的發生時間 ' + clock_(r.end.ms) + '\n− 第 ' + r.start.row + ' 列的發生時間 ' + clock_(r.start.ms) + '\n＝ ' + r.total + ' 秒';
+      t1.push({ v: [p, t, r.ok ? '成功' : '失敗', r.why, r.total, r.seen, r.clicks, r.prompts],
+        n: ['', nTask, resultNote_(t, r), nWhy, nTotal, seenNote_(r.totalMs, r.hid), nClick, nPrompt] });
     });
   });
   t1.push([]);
-  t1.push({ note: ['', 'T1–T4 四題各一列。', '有這題「任務開始」列的受試者人數。', '上面「結果」＝成功的人數。',
-    '成功人數 ÷ 開始的人數。', '上面「失敗原因」＝跳過的人數。', '上面「失敗原因」＝做錯的人數。'] });
-  t1.push(['各題統計', '任務', '開始的人數', '成功人數', '成功率', '失敗：跳過', '失敗：做錯']);
+  t1.push({ head: ['各題統計', '任務', '怎樣算成功', '開始的人數', '成功人數', '成功率', '失敗：跳過', '失敗：做錯'],
+    notes: ['', '', '程式判斷「成功」用的條件', '上面這一題有「任務開始」的人數', '上面「結果」是成功的人數',
+      '成功人數 ÷ 開始的人數', '上面「失敗原因」是跳過的人數', '上面「失敗原因」是做錯的人數'] });
+  function who(list) { return list.length ? list.join('、') : ''; }
   TASKS.forEach(function (t) {
     var s = stat[t];
-    t1.push(['', t + ' ' + TASK_NAME[t], s.start, s.ok, pct_(s.ok, s.start), s.skip, s.wrong]);
+    t1.push({ v: ['', t + ' ' + TASK_NAME[t], TASK_RULE[t], s.start.length, s.ok.length, pct_(s.ok.length, s.start.length), s.skip.length, s.wrong.length],
+      n: ['', '', '', who(s.start), who(s.ok), s.start.length ? s.ok.length + ' ÷ ' + s.start.length : '', who(s.skip), who(s.wrong)] });
   });
   write_('任務完成', t1);
 
-  // 2. 使用導覽
-  var t2 = [{ note: [N_PID + '每一列＝原始紀錄裡一列「事件」＝「導覽結束」。',
-    '那列「補充」：how=done→看完（按到最後一步）；how=skip→Skip；how=esc→按 Esc。',
-    '那列「補充」step= 斜線前的數字。', '那列「補充」step= 斜線後的數字。',
-    nSec_('那列的「停留毫秒」（從導覽出現到結束）'),
-    '那列「補充」：auto=1→第一次進來自動播；auto=0→自己按「使用導覽」。'] },
-    ['受試者', '怎麼結束', '看到第幾步', '總共幾步', '秒數', '怎麼打開的']];
+  // 2. 使用導覽（每一列＝原始紀錄裡一列「導覽結束」）
+  var t2 = [{ head: ['受試者', '怎麼結束', '看到第幾步', '總共幾步', '秒數', '怎麼打開的'],
+    notes: ['原始紀錄「事件」欄是「導覽結束」的列，一列一次', '那列的「補充」欄', '那列的「補充」欄', '那列的「補充」欄',
+      '那列的「停留毫秒」÷ 1000', '那列的「補充」欄'] }];
   ev.forEach(function (e) {
     if (e.type !== 'tour_end') return;
     var m = /how=(\w+) step=(\d+)\/(\d+) auto=(\d)/.exec(e.extra);
     if (!m) return;
-    t2.push([e.pid, { done: '看完', skip: 'Skip', esc: '按 Esc' }[m[1]] || m[1], Number(m[2]), Number(m[3]),
-      sec_(e.dur), m[4] === '1' ? '第一次進來自動播' : '自己按「使用導覽」']);
+    var src = '原始紀錄第 ' + e.row + ' 列的「補充」：\n' + plain_(e.extra);
+    t2.push({ v: [e.pid, { done: '看完', skip: 'Skip', esc: '按 Esc' }[m[1]] || m[1], Number(m[2]), Number(m[3]),
+      sec_(e.dur), m[4] === '1' ? '第一次進來自動播' : '自己按「使用導覽」'],
+      n: ['原始紀錄第 ' + e.row + ' 列', src, src, src, '原始紀錄第 ' + e.row + ' 列的「停留毫秒」\n' + e.dur + ' ÷ 1000 ＝ ' + sec_(e.dur) + ' 秒', src] });
   });
   write_('使用導覽', t2);
 
   // 3. 停留時間
-  var h3 = ['受試者'];
-  PAGE_ORDER.forEach(function (pg) { h3.push(PAGE_ZH[pg] + ' 看得到秒數', PAGE_ZH[pg] + ' 總秒數'); });
-  h3.push('合計 看得到秒數', '合計 總秒數');
-  var n3 = [N_PID];
+  var h3 = ['受試者'], hn3 = ['原始紀錄的「受試者」欄'];
   PAGE_ORDER.forEach(function (pg) {
-    n3.push(nSec_('「頁面」＝' + PAGE_ZH[pg] + '、「事件」＝「離開頁面」的列，把「可見毫秒」加總'),
-      nSec_('同樣的列，把「停留毫秒」加總（包含切走的時間）'));
+    h3.push(PAGE_ZH[pg] + ' 看得到秒數', PAGE_ZH[pg] + ' 總秒數');
+    hn3.push('這頁畫面真的有顯示的時間（原始紀錄「離開頁面」列的「可見毫秒」加總）', '這頁開著的時間，包含切走（原始紀錄「離開頁面」列的「停留毫秒」加總）');
   });
-  n3.push('四頁的「看得到秒數」加總。', '四頁的「總秒數」加總。');
-  var t3 = [{ note: n3 }, h3];
+  h3.push('合計 看得到秒數', '合計 總秒數');
+  hn3.push('四頁的看得到秒數相加', '四頁的總秒數相加');
+  var t3 = [{ head: h3, notes: hn3 }];
+  function sumNote(what, field, list) {
+    if (!list.length) return '原始紀錄裡沒有這頁的「離開頁面」列 → 0';
+    var s = list.reduce(function (a, e) { return a + e[field]; }, 0);
+    return '「頁面」是' + what + '、「事件」是「離開頁面」的列，\n把「' + (field === 'vis' ? '可見毫秒' : '停留毫秒') + '」加起來：\n' +
+      list.map(function (e) { return '第 ' + e.row + ' 列 ' + e[field]; }).join('\n') + '\n＝ ' + s + ' 毫秒 ＝ ' + sec_(s) + ' 秒';
+  }
   pids.forEach(function (p) {
-    var row = [p], sv = 0, sd = 0;
+    var row = [p], nn = [''], sv = 0, sd = 0, pv = [], pd = [];
     PAGE_ORDER.forEach(function (pg) {
-      var v = 0, d = 0;
-      byPid[p].forEach(function (e) { if (e.type === 'page_leave' && e.page === pg) { v += e.vis; d += e.dur; } });
+      var list = byPid[p].filter(function (e) { return e.type === 'page_leave' && e.page === pg; });
+      var v = list.reduce(function (a, e) { return a + e.vis; }, 0), d = list.reduce(function (a, e) { return a + e.dur; }, 0);
       sv += v; sd += d;
+      pv.push(PAGE_ZH[pg] + ' ' + v); pd.push(PAGE_ZH[pg] + ' ' + d);
       row.push(sec_(v), sec_(d));
+      nn.push(sumNote(PAGE_ZH[pg], 'vis', list), sumNote(PAGE_ZH[pg], 'dur', list));
     });
     row.push(sec_(sv), sec_(sd));
-    t3.push(row);
+    nn.push('四頁的可見毫秒相加：\n' + pv.join(' + ') + '\n＝ ' + sv + ' 毫秒 ＝ ' + sec_(sv) + ' 秒',
+      '四頁的停留毫秒相加：\n' + pd.join(' + ') + '\n＝ ' + sd + ' 毫秒 ＝ ' + sec_(sd) + ' 秒');
+    t3.push({ v: row, n: nn });
   });
   write_('停留時間', t3);
 
-  // 4. 首頁各步驟
+  // 4. 首頁各步驟：從點到某一區開始算，到點到別區或離開首頁為止
   var SECS = [['step-range', '測音域'], ['step-pitch', '聽音跟唱'], ['step-song', '選歌'], ['report', '首頁報告']];
-  var h4 = ['受試者'];
-  SECS.forEach(function (s) { h4.push(s[1] + ' 總秒數', s[1] + ' 扣掉切走秒數', s[1] + ' 點擊次數'); });
-  var n4 = [N_PID];
+  var h4 = ['受試者'], hn4 = ['原始紀錄的「受試者」欄'];
   SECS.forEach(function (s) {
-    var z = SECTION_ZH[s[0]] + ' ' + s[0];
-    n4.push(nSec_('只看「頁面」＝首頁的列。從「區塊」＝' + z + '的「點擊」那列的「發生時間」開始，到下一列「點擊」或「點到不能點的地方」的「區塊」不是這一區、或「事件」＝「離開頁面」那列的「發生時間」為止，兩者相減；來回好幾段就加總'),
-      '總秒數 − 這些時段裡被切走的秒數。' + N_HIDDEN,
-      '「頁面」＝首頁、「區塊」＝' + z + '、「事件」＝「點擊」的列數。');
+    h4.push(s[1] + ' 總秒數', s[1] + ' 扣掉切走秒數', s[1] + ' 點擊次數');
+    hn4.push('在首頁點到「' + SECTION_ZH[s[0]] + '」開始，到點了別區或離開首頁為止的時間（原始紀錄「發生時間」相減，來回好幾段就加總）',
+      '總秒數 − 這段時間切到別的分頁的時間', '原始紀錄「頁面」是首頁、「區塊」是' + SECTION_ZH[s[0]] + '、「事件」是「點擊」的列數');
   });
-  var t4 = [{ note: n4 }, h4];
+  var t4 = [{ head: h4, notes: hn4 }];
   pids.forEach(function (p) {
     var mine = byPid[p], spans = hiddenSpans_(mine), acc = {};
-    SECS.forEach(function (s) { acc[s[0]] = { tot: 0, seen: 0, n: 0 }; });
-    var cur = null, from = 0;
-    function close(ms) {
-      if (cur) { acc[cur].tot += ms - from; acc[cur].seen += ms - from - hiddenIn_(spans, from, ms); }
+    SECS.forEach(function (s) { acc[s[0]] = { segs: [], clicks: [] }; });
+    var cur = null, from = null;
+    function close(e) {
+      if (cur) acc[cur].segs.push({ a: from, b: e });
       cur = null;
     }
     mine.forEach(function (e) {
       if (e.page !== 'home') return;
-      if (e.type === 'page_leave') { close(e.ms); return; }
+      if (e.type === 'page_leave') { close(e); return; }
       if (e.type !== 'click' && e.type !== 'dead_click') return;
       var inSec = acc[e.section] ? e.section : null;
-      if (inSec && e.type === 'click') acc[inSec].n++;
+      if (inSec && e.type === 'click') acc[inSec].clicks.push(e);
       if (inSec === cur) return;
-      close(e.ms);
-      if (inSec) { cur = inSec; from = e.ms; }
+      close(e);
+      if (inSec) { cur = inSec; from = e; }
     });
-    close(mine.length ? mine[mine.length - 1].ms : 0);
-    var row = [p];
-    SECS.forEach(function (s) { row.push(sec_(acc[s[0]].tot), sec_(acc[s[0]].seen), acc[s[0]].n); });
-    t4.push(row);
+    if (mine.length) close(mine[mine.length - 1]);
+    var row = [p], nn = [''];
+    SECS.forEach(function (s) {
+      var a = acc[s[0]], tot = 0, parts = [];
+      var lines = a.segs.map(function (g) {
+        var ms = g.b.ms - g.a.ms;
+        tot += ms;
+        parts = parts.concat(hiddenList_(spans, g.a.ms, g.b.ms));
+        return '第 ' + g.a.row + ' 列 ' + clock_(g.a.ms) + ' → 第 ' + g.b.row + ' 列 ' + clock_(g.b.ms) + '：' + sec_(ms) + ' 秒';
+      });
+      row.push(sec_(tot), sec_(tot - parts.reduce(function (x, y) { return x + y.ms; }, 0)), a.clicks.length);
+      nn.push(lines.length ? '從點到這區那列，到點了別區或離開首頁那列：\n' + lines.join('\n') + (lines.length > 1 ? '\n加總 ＝ ' + sec_(tot) + ' 秒' : '') : '沒有點過這一區 → 0',
+        lines.length ? seenNote_(tot, parts) : '沒有點過這一區 → 0',
+        countNote_('「頁面」是首頁、「區塊」是' + SECTION_ZH[s[0]] + '、「事件」是「點擊」的列', a.clicks));
+    });
+    t4.push({ v: row, n: nn });
   });
   write_('首頁各步驟', t4);
 
   // 5. 動線
-  var t5 = [{ note: [N_PID, '全部＝這個人所有的列；T1–T4＝「任務」＝這題的列。',
-    '範圍內「事件」＝「進入頁面」、而且「進入方式」不是「重新整理」的列數（「全部」不算第一次進網站那頁）。',
-    '範圍內「事件」＝「進入頁面」、而且「進入方式」＝「重新整理」的列數。',
-    '範圍內「事件」＝「進入頁面」、而且「進入方式」＝「上一頁或下一頁」的列數。',
-    '範圍內「事件」＝「進入頁面」的列，依「發生時間」排好，把「頁面」串起來（T1–T4 從「任務開始」那列的「頁面」開始）；同一頁連續出現（例如重新整理）只寫一次。'] },
-    ['受試者', '範圍', '換頁次數', '重新整理次數', '按上一頁次數', '走過的頁面']];
+  var t5 = [{ head: ['受試者', '範圍', '換頁次數', '重新整理次數', '按上一頁次數', '走過的頁面'],
+    notes: ['原始紀錄的「受試者」欄', '全部＝這個人所有的列；T1–T4＝原始紀錄「任務」欄是這題的列',
+      '原始紀錄「事件」是「進入頁面」、「進入方式」不是「重新整理」的列數（第一次進網站那頁不算）',
+      '原始紀錄「事件」是「進入頁面」、「進入方式」是「重新整理」的列數',
+      '原始紀錄「事件」是「進入頁面」、「進入方式」是「上一頁或下一頁」的列數',
+      '依時間把「進入頁面」列的「頁面」串起來；同一頁連續出現只寫一次'] }];
   function path(evs) {
-    var list = [], moves = 0, reload = 0, back = 0;
+    var list = [], seq = [], moves = [], reload = [], back = [];
     evs.forEach(function (e) {
-      if (e.type === 'task_start' && !list.length) list.push(e.page);
+      if (e.type === 'task_start' && !list.length) { list.push(e.page); seq.push('第 ' + e.row + ' 列（任務開始）' + PAGE_ZH[e.page]); }
       if (e.type !== 'page_enter') return;
-      if (e.nav === 'reload') reload++;
-      else if (list.length) moves++;
-      if (e.nav === 'back_forward') back++;
-      if (list[list.length - 1] !== e.page) list.push(e.page);
+      if (e.nav === 'reload') reload.push(e);
+      else if (list.length) moves.push(e);
+      if (e.nav === 'back_forward') back.push(e);
+      if (list[list.length - 1] !== e.page) { list.push(e.page); seq.push('第 ' + e.row + ' 列 ' + (PAGE_ZH[e.page] || e.page)); }
     });
-    return [moves, reload, back, list.map(function (x) { return PAGE_ZH[x] || x; }).join(' → ')];
+    return { v: [moves.length, reload.length, back.length, list.map(function (x) { return PAGE_ZH[x] || x; }).join(' → ')],
+      n: [countNote_('「事件」是「進入頁面」、「進入方式」不是「重新整理」的列', moves),
+        countNote_('「事件」是「進入頁面」、「進入方式」是「重新整理」的列', reload),
+        countNote_('「事件」是「進入頁面」、「進入方式」是「上一頁或下一頁」的列', back),
+        seq.length ? seq.join('\n→ ') : ''] };
   }
   pids.forEach(function (p) {
-    var mine = byPid[p];
-    t5.push([p, '全部'].concat(path(mine)));
+    var mine = byPid[p], a = path(mine);
+    t5.push({ v: [p, '全部'].concat(a.v), n: ['', '這個人所有的列（原始紀錄第 ' + mine[0].row + ' 列起）'].concat(a.n) });
     TASKS.forEach(function (t) {
       var inT = mine.filter(function (e) { return e.task === t; });
-      if (inT.length) t5.push([p, t + ' ' + TASK_NAME[t]].concat(path(inT)));
+      if (!inT.length) return;
+      var b = path(inT);
+      t5.push({ v: [p, t + ' ' + TASK_NAME[t]].concat(b.v), n: ['', '原始紀錄「任務」欄是 ' + t + ' 的列（第 ' + inT[0].row + ' 列到第 ' + inT[inT.length - 1].row + ' 列之間）'].concat(b.n) });
     });
   });
   write_('動線', t5);
 
-  // 6. 功能點擊
+  // 6. 功能點擊（註解只放在欄名上）
   var cnt = FEATURES.map(function () { return { n: 0, who: {} }; });
   var unnamed = {}, dead = {};
   ev.forEach(function (e) {
@@ -541,25 +634,25 @@ function summarize_() {
       dead[d].n++; dead[d].who[e.pid] = 1;
     }
   });
-  var t6 = [{ note: ['程式裡功能清單（FEATURES）的名稱，也就是原始紀錄「按鈕」欄前面的中文。網站上每個能點的東西一列，沒人點過也列。',
-    '這個功能在哪一頁（「每頁」＝每一頁都有）。', '原始紀錄「按鈕」欄最後面的代號。',
-    '「事件」＝「點擊」、「按鈕」＝這個功能的列，有幾個不同的「受試者」。', '同樣那些列的列數。'] },
-    ['功能', '頁面', '按鈕代號', '點過的人數', '總點擊次數']];
+  var t6 = [{ head: ['功能', '頁面', '按鈕代號', '點過的人數', '總點擊次數'],
+    notes: ['網站上每個能點的東西一列，沒人點過也會列出來（名稱＝原始紀錄「按鈕」欄前面的中文）',
+      '這個功能在哪一頁（「每頁」＝每一頁都有）', '原始紀錄「按鈕」欄最後面的英文代號',
+      '原始紀錄「事件」是「點擊」、「按鈕」是這個功能的列，有幾個不同的受試者', '同樣那些列，總共幾列'] }];
   FEATURES.forEach(function (f, i) {
     t6.push([f[3], f[0] === '*' ? '每頁' : PAGE_ZH[f[0]], f[2], Object.keys(cnt[i].who).length, cnt[i].n]);
   });
   t6.push([]);
-  t6.push({ note: ['「事件」＝「點擊」、「按鈕」以「未命名按鈕」開頭的列（功能清單沒有的按鈕）。正常應該是空的；有東西代表清單漏了要補。',
-    '那些列的「頁面」。', '那些列「按鈕」欄最後面的代號。', '有幾個不同的「受試者」。', '列數。', '那些列的「區塊」。', '那些列的「補充」。'] });
-  t6.push(['未命名按鈕', '頁面', '按鈕代號', '點過的人數', '總點擊次數', '區塊', '補充']);
+  t6.push({ head: ['未命名按鈕', '頁面', '按鈕代號', '點過的人數', '總點擊次數', '區塊', '補充'],
+    notes: ['原始紀錄「按鈕」欄寫「未命名按鈕」的列（功能清單裡沒有的按鈕）。正常應該是空的；有東西代表清單漏了，要補',
+      '那些列的「頁面」', '那些列「按鈕」欄最後面的代號', '有幾個不同的受試者', '總共幾列', '那些列的「區塊」', '那些列的「補充」'] });
   Object.keys(unnamed).forEach(function (k) {
     var o = unnamed[k];
     t6.push(['', PAGE_ZH[o.e.page] || o.e.page, o.e.target, Object.keys(o.who).length, o.n, o.e.section, o.e.extra]);
   });
   t6.push([]);
-  t6.push({ note: ['「事件」＝「點到不能點的地方」的列（受試者以為能點的字或圖），依「頁面」「區塊」「補充」相同的分成一組，次數多的排前面。',
-    '那組的「頁面」。', '那組的「區塊」。', '有幾個不同的「受試者」。', '列數。', '那組的「補充」：點到的字（括號裡是網頁元素種類）。'] });
-  t6.push(['點到不能點的地方', '頁面', '區塊', '點過的人數', '總點擊次數', '點到哪裡']);
+  t6.push({ head: ['點到不能點的地方', '頁面', '區塊', '點過的人數', '總點擊次數', '點到哪裡'],
+    notes: ['原始紀錄「事件」是「點到不能點的地方」的列（受試者以為能點的字或圖）。點到同一個地方的算一組，次數多的排前面',
+      '那組的「頁面」', '那組的「區塊」', '有幾個不同的受試者', '總共幾列', '那組的「補充」：點到的字（括號裡是網頁元素種類）'] });
   Object.keys(dead).sort(function (a, b) { return dead[b].n - dead[a].n; }).forEach(function (k) {
     var o = dead[k];
     t6.push(['', PAGE_ZH[o.e.page] || o.e.page, SECTION_ZH[o.e.section] || o.e.section, Object.keys(o.who).length, o.n, o.e.extra]);
@@ -569,15 +662,15 @@ function summarize_() {
   // 7–8. 問卷
   var survey = scoreSurvey_();
 
-  // 9. 每人總覽
-  var t9 = [{ note: ['原始紀錄「受試者」，加上只有交問卷的人。',
-    '「任務完成」T1 的結果（失敗的話括號寫原因）。', '「任務完成」T2 的結果。', '「任務完成」T3 的結果。', '「任務完成」T4 的結果。',
-    'T1–T4 結果是「成功」的題數。', 'T1–T4「失敗原因」是「跳過」的題數。',
-    '「任務完成」四題的「總秒數」加總。', '「任務完成」四題的「實際在看秒數」加總。', '「任務完成」四題的「點擊次數」加總。',
-    '「任務完成」四題的「系統提示次數」加總。', '原始紀錄「任務」是 T1–T4、而且「事件」＝「點到不能點的地方」的列數。',
-    '「使用導覽」裡「第一次進來自動播」那次的「怎麼結束」。', '「問卷分數」的 SUS。', '「問卷分數」的 PU 平均。'] },
-    ['受試者'].concat(TASKS, ['成功題數', '跳過題數', '四題總秒數', '四題實際在看秒數', '四題點擊次數', '系統提示次數',
-    '點到不能點的地方次數', '第一次的導覽', 'SUS（0–100）', 'PU 平均（1–7）'])];
+  // 9. 每人總覽（註解只放在欄名上：每一欄都是從別張分析表搬過來的）
+  var t9 = [{ head: ['受試者'].concat(TASKS, ['成功題數', '跳過題數', '四題總秒數', '四題實際在看秒數', '四題點擊次數', '系統提示次數',
+    '點到不能點的地方次數', '第一次的導覽', 'SUS（0–100）', 'PU 平均（1–7）']),
+    notes: ['原始紀錄的「受試者」欄，加上只有交問卷的人',
+      '「任務完成」表 T1 那列的「結果」（失敗的話括號寫「失敗原因」）', '「任務完成」表 T2 那列的「結果」', '「任務完成」表 T3 那列的「結果」', '「任務完成」表 T4 那列的「結果」',
+      'T1–T4 是「成功」的題數', 'T1–T4 是「失敗（跳過）」的題數',
+      '「任務完成」表四題的「總秒數」相加', '「任務完成」表四題的「實際在看秒數」相加', '「任務完成」表四題的「點擊次數」相加',
+      '「任務完成」表四題的「系統提示次數」相加', '原始紀錄「任務」欄是 T1–T4、「事件」是「點到不能點的地方」的列數',
+      '「使用導覽」表裡「第一次進來自動播」那一列的「怎麼結束」', '「問卷分數」表的「SUS」欄', '「問卷分數」表的「PU 平均」欄'] }];
   var all = pids.slice();
   Object.keys(survey).forEach(function (p) { if (all.indexOf(p) < 0) all.push(p); });
   all.forEach(function (p) {
@@ -600,7 +693,7 @@ function summarize_() {
   });
   write_('每人總覽', t9);
 
-  var old = ss_().getSheetByName('說明');   // 以前的「說明」工作表已改成每張表第 1 列的逐欄說明
+  var old = ss_().getSheetByName('說明');   // 以前的「說明」工作表已拿掉，改成註解
   if (old) ss_().deleteSheet(old);
 }
 
@@ -718,29 +811,30 @@ function scoreSurvey_() {
     });
   }
 
-  // 問卷計分明細：原始分數 → 換算分數（儲存格裡是公式，點一下就看得到怎麼算）
-  var head1 = ['受試者'];
-  for (var i = 1; i <= 10; i++) head1.push('SUS' + i + ' 原始');
-  for (i = 1; i <= 10; i++) head1.push('SUS' + i + ' 換算');
+  // 問卷計分明細：每題「原始」旁邊就是「換算」（換算的格子是公式，點一下就看得到怎麼算）
+  // 欄位：A 受試者；B–U 是 SUS1 原始、SUS1 換算、SUS2 原始、SUS2 換算…；V 換算合計；W SUS 分數；X–AC PU1–PU6；AD PU 平均
+  var head1 = ['受試者'], n7 = ['表單回應的「受試者編號」'];
+  for (var i = 1; i <= 10; i++) {
+    head1.push('SUS' + i + ' 原始', 'SUS' + i + ' 換算');
+    n7.push('表單回應 SUS 第 ' + i + ' 題的分數（1–5）',
+      i % 2 === 1 ? '正面題：原始分數 − 1（0–4）' : '反面題：5 − 原始分數（0–4）');
+  }
   head1.push('換算合計', 'SUS 分數（合計×2.5）');
-  for (i = 1; i <= 6; i++) head1.push('PU' + i);
+  n7.push('SUS1–SUS10 的換算分數相加（0–40）', '換算合計 × 2.5（0–100 分）');
+  for (i = 1; i <= 6; i++) { head1.push('PU' + i); n7.push('表單回應 PU 第 ' + i + ' 題的分數（1–7）'); }
   head1.push('PU 平均');
-  var n7 = ['表單回應「受試者編號」。'];
-  for (i = 1; i <= 10; i++) n7.push('表單回應 SUS 第 ' + i + ' 題的分數（1–5）。');
-  for (i = 1; i <= 10; i++) n7.push(i % 2 === 1 ? '正面題：SUS' + i + ' 原始 − 1（儲存格是公式）。' : '反面題：5 − SUS' + i + ' 原始（儲存格是公式）。');
-  n7.push('SUS1–SUS10 換算加總。', '換算合計 × 2.5（0–100 分）。');
-  for (i = 1; i <= 6; i++) n7.push('表單回應 PU 第 ' + i + ' 題的分數（1–7）。');
-  n7.push('PU1–PU6 平均，取到小數 2 位。');
-  var t7 = [{ note: n7 }, head1];
+  n7.push('PU1–PU6 的平均，取到小數 2 位');
+  var t7 = [{ head: head1, notes: n7 }];
   rows.forEach(function (x, k) {
-    var rr = k + 3;   // 第 1 列說明、第 2 列欄名，資料從第 3 列開始
-    var row = [x.pid];
-    for (var j = 0; j < 10; j++) row.push(x.sus[j] === undefined ? '' : x.sus[j]);
-    for (j = 0; j < 10; j++) {
-      var c = colLetter_(2 + j) + rr;
+    var rr = k + 2;   // 第 1 列是欄名，資料從第 2 列開始
+    var row = [x.pid], conv = [];
+    for (var j = 0; j < 10; j++) {
+      var c = colLetter_(2 + 2 * j) + rr;   // 這題「原始」的格子
+      row.push(x.sus[j] === undefined ? '' : x.sus[j]);
       row.push(j % 2 === 0 ? '=' + c + '-1' : '=5-' + c);   // 第 1、3、5、7、9 題：分數−1；第 2、4、6、8、10 題：5−分數
+      conv.push(colLetter_(3 + 2 * j) + rr);
     }
-    row.push('=SUM(' + colLetter_(12) + rr + ':' + colLetter_(21) + rr + ')');
+    row.push('=SUM(' + conv.join(',') + ')');
     row.push('=' + colLetter_(22) + rr + '*2.5');
     for (j = 0; j < 6; j++) row.push(x.pu[j] === undefined ? '' : x.pu[j]);
     row.push('=ROUND(AVERAGE(' + colLetter_(24) + rr + ':' + colLetter_(29) + rr + '),2)');
@@ -749,9 +843,9 @@ function scoreSurvey_() {
   write_('問卷計分明細', t7);
 
   // 問卷分數（只放結果）
-  var t8 = [{ note: ['表單回應「受試者編號」（同一人交兩次，以最後一次為準）。', '表單回應「停留最久的頁面」（網站自動帶入：做任務期間畫面看得到最久的那頁）。',
-    '同「問卷計分明細」的 SUS 分數。', '同「問卷計分明細」的 PU 平均。'] },
-    ['受試者', '停最久的頁面', 'SUS（0–100）', 'PU 平均（1–7）']];
+  var t8 = [{ head: ['受試者', '停最久的頁面', 'SUS（0–100）', 'PU 平均（1–7）'],
+    notes: ['表單回應的「受試者編號」（同一人交兩次，以最後一次為準）', '表單回應的「停留最久的頁面」（網站自動帶入：做任務時畫面看得到最久的那頁）',
+      '「問卷計分明細」表的「SUS 分數」', '「問卷計分明細」表的「PU 平均」'] }];
   rows.forEach(function (x) {
     var ok = x.sus.length === 10 && x.sus.every(function (v) { return v !== ''; });
     var s = 0;
