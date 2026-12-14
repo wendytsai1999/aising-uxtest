@@ -301,9 +301,9 @@ function write_(name, rows) {
   sh.clear();
   sh.clearNotes();
   sh.setFrozenRows(0);
-  // 把整張表的格式清掉（數字格式回到「自動」）：寫過「50%」的格子會被試算表記成百分比格式，
-  // 不清掉的話，下次同一格放 5.8 會顯示成 580%
-  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearFormat();
+  // 把整張表的數字格式設回「一般」：以前寫過「50%」的格子會被試算表記成百分比格式，
+  // 不改回來的話，同一格放 5.8 會顯示成 580%（只用 clearFormat 清不掉，實測過）
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearFormat().setNumberFormat('General');
   var vals = [], notes = [], heads = [];
   rows.forEach(function (r, i) {
     if (Array.isArray(r)) { vals.push(r); notes.push([]); return; }
