@@ -267,7 +267,7 @@
     var head, text, btns;
     if (n < 0) {
       head = '準備中';
-      text = '請先看完「注意事項」，接著會播使用導覽；導覽結束後，任務就會出現在這裡。';
+      text = '請先閱讀「注意事項」，任務稍後會出現在這裡。';
       btns = '';
     } else if (n < TASKS.length) {
       head = '任務 ' + (n + 1) + '／' + TASKS.length;
