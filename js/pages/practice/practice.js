@@ -95,6 +95,8 @@ async function main() {
   $('song-title').textContent = song.title;
   $('song-artist').textContent = song.artist;
   if (!NO_SONG) $('song-btn').textContent = `${song.title} ▾`;
+  // 測試版：〈倒帶〉只唱到第一段副歌結束（data/rewind.json 的 testEnd 秒數），歌詞、進度條、時間都只到這裡
+  if (song.testEnd) song = { ...song, duration: song.testEnd, lines: song.lines.filter((l) => l.end <= song.testEnd) };
 
   // ---------- 狀態 ----------
   const S = {
@@ -174,7 +176,7 @@ async function main() {
 
   function refresh() {
     const t = active().currentTime || 0;
-    const d0 = active().duration, dur = Number.isFinite(d0) && d0 > 0 ? d0 : song.duration;
+    const dur = songDur();
     const recording = S.rec !== 'off';
     const locked = recording;           // 開始錄音後：歌曲、Key、跳過前奏不能改
     const done = S.rec === 'done';
@@ -227,8 +229,16 @@ async function main() {
     $('analyze-btn').disabled = !hasTake();
   }
 
+  // 歌曲長度：測試版〈倒帶〉固定到 testEnd；其他歌用音檔長度（音檔還沒載好時用資料裡的長度）
+  function songDur() {
+    if (song.testEnd) return song.testEnd;
+    const d = active().duration;
+    return Number.isFinite(d) && d > 0 ? d : song.duration;
+  }
+
   function loop() {
     const t = active().currentTime || 0;
+    if (song.testEnd && S.playing && t >= song.testEnd) { pauseSong(); onSongEnd(); }
     track(t);
     syncVoice(t);
     refresh();
@@ -248,9 +258,12 @@ async function main() {
     S.playing = false;
   }
 
-  Object.values(A).forEach((a) => a.addEventListener('ended', () => {
-    if (a !== active()) return;
+  // 歌播完（測試版〈倒帶〉播到 testEnd 也算）
+  function onSongEnd() {
+    const a = active();
     S.playing = false;
+    // 測試版：有錄到歌聲就自動做 AI 分析、進報告頁（跟自己按「AI 分析」一樣）
+    if (S.rec !== 'off' && hasTake()) { showToast('歌曲播完了，自動進行 AI 分析'); analyze(); return; }
     // 按過錄音（錄音中或錄音暫停）：歌播完就自動結束錄音
     if (S.rec !== 'off') {
       S.rec = 'done';
@@ -260,7 +273,8 @@ async function main() {
       a.currentTime = 0;
       S.started = false;
     }
-  }));
+  }
+  Object.values(A).forEach((a) => a.addEventListener('ended', () => { if (a === active()) onSongEnd(); }));
 
   // 伴唱：原唱／伴奏切換，時間接著
   $('mode').addEventListener('click', async (e) => {
@@ -339,7 +353,7 @@ async function main() {
   prog.addEventListener('input', () => {
     if (!dragging) dragFrom = active().currentTime || 0;
     dragging = true;
-    const d0 = active().duration, dur = Number.isFinite(d0) && d0 > 0 ? d0 : song.duration;
+    const dur = songDur();
     active().currentTime = (prog.value / 1000) * dur;
     lastT = null;
     pass++;
@@ -377,8 +391,9 @@ async function main() {
     return map;
   }
 
-  $('analyze-btn').addEventListener('click', async () => {
-    if (!hasTake()) return;
+  $('analyze-btn').addEventListener('click', () => analyze());
+  function analyze() {
+    if (!hasTake() || S.analyzed) return;
     if (NO_SONG) { showToast('展示中：實際會進到報告頁'); return; }
     pauseSong();
     if (S.rec !== 'off') S.rec = 'done';
@@ -388,7 +403,7 @@ async function main() {
     // 測試版：任務二在這裡換題，順便記下這次的設定（判定用）
     ux('trigger', { name: 'analyze', label: `song=${song.id} key=${S.key} mode=${S.mode} skip=${S.skipIntro ? 1 : 0} seek=${S.seeked ? 1 : 0}` });
     location.href = 'report.html';
-  });
+  }
 
   // ---------- 離開：錄了但沒分析 ----------
   const unsaved = () => S.rec !== 'off' && hasTake() && !S.analyzed;

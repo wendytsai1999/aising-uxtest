@@ -5,6 +5,7 @@
   "artist": "蔡依林",
   "duration": 264.2,
   "skipIntroTo": 15.52,
+  "testEnd": 105,
   "defaultKey": 1,
   "keys": [-3,-2,-1,0,1,2,3],
   "audio": {"original":"data/audio/rewind-original_k{key}.m4a","inst":"data/audio/rewind-inst_k{key}.m4a"},

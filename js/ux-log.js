@@ -18,7 +18,7 @@
   // 任務文字（給目標，不給步驟）
   var TASKS = [
     '你想練〈倒帶〉，但不確定自己唱不唱得上去。請讓網站告訴你，這首歌該怎麼唱才適合你。',
-    '用伴奏、Key 比原調低一個，跳過前奏開始唱〈倒帶〉，唱完拿到 AI 的評分。',
+    '請練唱〈倒帶〉：先設定使用伴奏、Key 比原調低一個、跳過前奏，再開始唱，唱完拿到 AI 的評分。',
     '把這次唱的歌存到電腦，要伴奏版，不要有原唱。',
     '你之前唱過兩次〈愛如潮水〉，想知道自己有沒有進步。'
   ];
@@ -267,7 +267,7 @@
     var head, text, btns;
     if (n < 0) {
       head = '準備中';
-      text = '請先看完「注意事項」和使用導覽，任務會出現在這裡。';
+      text = '導覽結束後（看完或按 Skip 都可以），任務會出現在這裡。';
       btns = '';
     } else if (n < TASKS.length) {
       head = '任務 ' + (n + 1) + '／' + TASKS.length;
@@ -318,7 +318,7 @@
     var b = e.target.closest('[data-ux]');
     if (!b) return;
     var act = b.getAttribute('data-ux');
-    if (act === 'form') { log('task_bar', { target: 'form' }); flush(false); return; }
+    if (act === 'form') return;   // 去填問卷：直接開表單，不記錄
     if (act === 'skip') {
       var n = getTask();
       endTask('skip', n === 0 ? savedState() : (urgeMs(n) >= URGE_MS ? '跳過鈕已變明顯' : ''));
