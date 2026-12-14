@@ -4,8 +4,8 @@
   "range": {
     "first":  { "low": "G#3", "high": "D#5" },
     "retest": { "low": "G#3", "high": "E5" },
-    "autoStopSeconds": 8,
-    "stepSec": 0.42
+    "autoStopSeconds": 5,
+    "stepSec": 0.26
   },
   "pitch": {
     "targets": ["E4", "A3", "C4", "G4", "D4"],

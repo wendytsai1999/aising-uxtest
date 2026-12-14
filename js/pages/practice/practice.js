@@ -128,7 +128,8 @@ async function main() {
     Object.entries(A).forEach(([mode, a]) => {
       a.src = audioUrl(song, mode, S.key);
       a.volume = S.volume;
-      a.addEventListener('loadedmetadata', () => { a.currentTime = keepTime; }, { once: true });
+      // 音檔載好後跳回原本的位置；如果還沒開始唱、又開了「跳過前奏」，至少要從前奏後開始
+      a.addEventListener('loadedmetadata', () => { a.currentTime = introSkip(keepTime); }, { once: true });
     });
     lyrics.setKey(S.key);
     if (!NO_SONG) { me.src = voiceUrl(`${song.id}-me`, S.key); me.volume = S.volume; }
@@ -246,9 +247,13 @@ async function main() {
   }
 
   // ---------- 歌曲 ----------
+  // 開了「跳過前奏」而且還在前奏裡：位置改成前奏結束的地方
+  function introSkip(t) { return S.skipIntro && t < song.skipIntroTo ? song.skipIntroTo : t; }
   async function playSong() {
     const a = active();
-    if (S.skipIntro && a.currentTime < song.skipIntroTo) a.currentTime = song.skipIntroTo;
+    // 音檔還在載（剛換 Key）：等它載好再跳，不然跳不過去
+    if (a.readyState < 1) await new Promise((r) => a.addEventListener('loadedmetadata', r, { once: true }));
+    a.currentTime = introSkip(a.currentTime);
     try { await a.play(); } catch (err) { console.warn(err); return; }
     S.playing = true;
     S.started = true;
@@ -309,7 +314,8 @@ async function main() {
 
   $('skip-intro').addEventListener('change', (e) => {
     S.skipIntro = e.target.checked;
-    if (S.skipIntro && active().currentTime < song.skipIntroTo) active().currentTime = song.skipIntroTo;
+    const a = active();
+    if (a.readyState >= 1) a.currentTime = introSkip(a.currentTime);   // 還沒載好的話，載好時會自己跳
   });
   $('show-pitch').addEventListener('change', (e) => { S.showPitch = e.target.checked; });
 

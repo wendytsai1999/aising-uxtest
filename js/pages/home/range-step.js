@@ -1,5 +1,5 @@
 // 01 測音域
-// 正常流程：按開始 → 假的哼唱聲從低唱到高 → 按停止或 8 秒自動停（測試版從 15 秒縮短）→ 顯示結果。
+// 正常流程：按開始 → 假的哼唱聲從低唱到高 → 按停止或 5 秒自動停（測試版從 15 秒縮短）→ 顯示結果。
 // scenario：'noVoice'（沒偵測到聲音）、'narrow'（範圍太窄），只在「展示情境」裡用。
 import { esc, makeRun, CANCEL } from '../../util.js';
 import { alertHTML } from '../../components/alert.js';
