@@ -158,11 +158,12 @@ function reached_(task, evs) {
   if (task === 'T1') return clicked('home', 'act:start', 'step-range') && clicked('home', 'save-btn');
   if (task === 'T2') {
     // 進到報告頁時，這次練唱是〈倒帶〉、伴奏、Key −1，而且第一句有唱的是副歌
+    // （點副歌歌詞跳句時，播放會從前一句尾巴開始，所以副歌前一句也算）
     return evs.some(function (e) {
       if (e.type !== 'page_enter' || e.page !== 'report') return false;
       var m = /first=(\d+)/.exec(e.label);
       return e.label.indexOf('song=rewind') >= 0 && e.label.indexOf('key=-1') >= 0 &&
-        e.label.indexOf('mode=inst') >= 0 && !!m && isChorus_(Number(m[1]));
+        e.label.indexOf('mode=inst') >= 0 && !!m && (isChorus_(Number(m[1])) || isChorus_(Number(m[1]) + 1));
     });
   }
   if (task === 'T3') return clicked('report', 'dl:inst');
