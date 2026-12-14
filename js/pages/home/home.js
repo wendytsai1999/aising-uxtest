@@ -144,7 +144,7 @@ async function main() {
     await openDialog({
       eyebrow: 'BEFORE YOU START', heading: '注意事項', logAsPrompt: false,
       bodyHTML: `
-        <div class="dialog__body"><span class="dialog__text">網站裡的歌聲、分數、紀錄都是預設資料，系統不會真的錄音，但介面與操作流程都和實際使用時相同。<br><br>任務共四個，畫面上方一次出現一個，請照你直覺的方式操作；完成後會自動換下一題。</span></div>`
+        <div class="dialog__body"><span class="dialog__text">網站裡的歌聲、分數、紀錄都是預設資料，系統不會真的錄音，但介面與操作流程都和實際使用時相同。<br><br>任務共四個，畫面上方一次出現一個，請照你直覺的方式操作；完成後會自動換下一題。<br><br>請一次做完四個任務和問卷（約 15–20 分鐘），中途不要關掉這個分頁。</span></div>`
     });
     await startTour(TOUR, { auto: true });
     store.update((d) => { d.seenWelcome = true; });
