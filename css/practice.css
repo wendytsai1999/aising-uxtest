@@ -122,7 +122,7 @@
 .cur__bar--user { width: 0; background: var(--green); transition: top .12s linear; }
 .cur__bar--user.is-off { background: var(--red); }
 /* 錄音鈕旁：展示版說明（不會真的錄音，播的是模擬歌聲） */
-.ptrans__note { flex-shrink: 0; font-size: 12px; color: var(--off-text); white-space: nowrap; }
+.ptrans__note { flex-shrink: 0; font-size: 13px; white-space: nowrap; color:#1E1E1E; font-weight:700; background:#FBF3D2; border:1.5px solid #1E1E1E; border-radius:10px; padding:5px 12px; line-height:1.5; }
 /* 不穩：波浪線 */
 .cur__bar--user.is-shaky {
   height: 10px; margin-top: 0px; border-radius: 0;   /* 平緩的波浪：不要太誇張 */

@@ -14,7 +14,7 @@
 .card__head .pill { margin-left: auto; padding: 4px 10px; letter-spacing: 0.02em; flex-shrink: 0; }
 .card__hint { font-size: 14px; line-height: 1.9; color: var(--sub); }
 /* 測試版：測音域、聽音跟唱卡片最下面的灰色小字（提醒沒聲音是正常的） */
-.card__demo { margin: 8px 0 0; font-size: 12px; color: var(--off-text, #8a8070); }
+.card__demo { margin: 8px 0 0; font-size: 13px; color:#1E1E1E; font-weight:700; background:#FBF3D2; border:1.5px solid #1E1E1E; border-radius:10px; padding:5px 12px; line-height:1.5; }  /* 展示版說明：淡黃底黑框粗字，比灰字明顯 */
 .card__actions { margin-top: auto; display: flex; gap: 10px; flex-wrap: nowrap; } /* 按鈕不換行，窄螢幕也不會多出一排把卡片撐高 */
 .card__actions .btn { flex-shrink: 1; min-width: 0; padding: 0 clamp(12px, 1.6vw, 24px); }
 
