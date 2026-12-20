@@ -10,8 +10,6 @@
   'use strict';
 
   // ★ 部署 Google Apps Script 後，把網址貼在這裡
-  // ★ 2026-12-20 測試結束，停止送資料：改成 false 就會恢復送到試算表
-  var STOPPED = true;
   var ENDPOINT = 'https://script.google.com/macros/s/AKfycbwq59Uk3bW0R1u7TKDUNHHm54mHs3ts8i7kIv-UEz0Up6YjkKZx0yG-lH0YzpRbRRMU/exec';
   // ★ 全部任務做完後要受試者去填的問卷網址（Google 表單的「預先填入」連結）
   //   {pid} 會換成受試者編號，{page} 會換成他做任務時停最久的頁面；空白就只顯示「請回到問卷」
@@ -90,7 +88,7 @@
     var body = JSON.stringify({ pid: pid, sid: sid, events: queue });
     queue = [];
     backup(body);
-    if (!ENDPOINT || STOPPED) return;
+    if (!ENDPOINT) return;
     var sent = false;
     if (navigator.sendBeacon) {
       try { sent = navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'text/plain;charset=utf-8' })); } catch (e) { sent = false; }
